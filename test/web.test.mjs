@@ -85,7 +85,7 @@ const contract = readFileSync(resolve(here, 'glass.contract'), 'utf8');
 const attrs = [...contract.matchAll(/\n\s+glass-view ([\s\S]*?)testId=testId/g)].map((m) => [...m[1].matchAll(/([\w-]+)=/g)].map((a) => a[1]))[0] ?? [];
 const viewAttrs = attrs.filter((a) => !['position', 'inset', 'z-index', 'aria-hidden'].includes(a));
 check('the component passes only declared props', viewAttrs.length > 0 && viewAttrs.every((a) => props.includes(a)), viewAttrs.filter((a) => !props.includes(a)));
-check('the component guards the tag by platform', /if packaged\n\s+glass-view/.test(contract) && /"android" or page\.platform == "ios" or page\.platform == "web"/.test(contract), 'no guard');
+check('the components guard the tag by platform', /if packaged\n\s+glass-view/.test(contract) && /derive packaged = page\.platform == "ios" or page\.platform == "web"/.test(contract) && /if page\.platform == "android"\n\s+glass-view/.test(contract), 'no guard');
 
 if (failures > 0) { console.log(`${failures} web check(s) failed`); process.exit(1); }
 console.log('all web checks pass');
