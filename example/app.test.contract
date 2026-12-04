@@ -1,0 +1,28 @@
+// The example's tests: the glass is in the tree, the switches change what it is given, and the
+// sheet opens and closes.
+
+test "the card, the bar and the page draw"
+  clock data
+  expect tree has "card"
+  expect tree has "bar"
+  expect tree has "band-sunset"
+  expect tree has "band-berry"
+
+test "the switches set the card's radius, tint and blur"
+  clock data
+  tap "radius-36"
+  expect state radius == 36
+  tap "tint-dark"
+  expect state tint == "dark"
+  tap "blur-8"
+  expect state blur == 8
+  tap "blur-0"
+  expect state blur == 0
+
+test "the bar's middle button opens the sheet, Done closes it"
+  clock data
+  tap "open-sheet"
+  clock settle
+  expect tree has "sheet-title"
+  tap "sheet-done"
+  expect tree missing "sheet-title"

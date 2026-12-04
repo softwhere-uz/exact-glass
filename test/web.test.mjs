@@ -40,6 +40,7 @@ const doc = fakeDocument(), element = doc.createElement('div');
 const view = new View({ implementation: implementation(), element, props: {}, events: {}, view: '1' });
 const box = element.children[0];
 check('the box is placed in the element and hidden from readers', box?.className === 'exact-glass' && box.getAttribute('aria-hidden') === 'true', element.children.length);
+check('the element keeps the place the page gives it', element.style.position === undefined, element.style.position);
 check('it fills the element and takes no pointer', box.style.position === 'absolute' && box.style.inset === '0' && box.style.pointerEvents === 'none', JSON.stringify(box.style));
 check('defaults: blur 24, saturate 1.8, white at 55 %', box.style.backdropFilter === 'blur(24px) saturate(1.8)' && box.style.webkitBackdropFilter === box.style.backdropFilter && box.style.background === 'rgba(255,255,255,0.55)', JSON.stringify(box.style));
 check('no rim, square corners', box.style.border === 'none' && box.style.borderRadius === '0px 0px 0px 0px', box.style.border + ' ' + box.style.borderRadius);

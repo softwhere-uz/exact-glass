@@ -1,0 +1,31 @@
+{
+  "host": {
+    "web": {},
+    "android": {},
+    "ios": {
+      "minimumOS": "17.0",
+      "deviceFamily": [
+        "iphone",
+        "ipad"
+      ]
+    },
+    "linux": {}
+  },
+  "deploy": {
+    "store": {
+      "web": "0",
+      "ios": "0",
+      "linux": "0"
+    }
+  },
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "ExactGlassDemo",
+  "short_name": "ExactGlassDemo",
+  "id": "dev.softwhere.exactglass.demo",
+  "start_url": "/",
+  "display": "standalone",
+  "app": {
+    "id": "dev.softwhere.exactglass.demo",
+    "name": "ExactGlassDemo"
+  }
+}

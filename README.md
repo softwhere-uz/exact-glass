@@ -8,10 +8,23 @@ drew. A translucent sheet therefore shows the map or list beneath it sharp.
 `GlassSheet` gives the sheet a ground that blurs what was beneath it, on every
 Android version Exact runs on, with a Liquid Glass edge on Android 13 and later.
 
+[![npm](https://img.shields.io/npm/v/exact-glass.svg)](https://www.npmjs.com/package/exact-glass)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+
 Two components, one per job:
 
 - **`Glass`**: a frosted surface over live content (a pill, a bar, a card).
-- **`GlassSheet`**: a modal sheet's ground on Android.
+- **`GlassSheet`**: a modal sheet's frosted ground.
+
+| Android 15: `GlassSheet` | Android: the sheet's edge, 3× | Android: the lens (`refraction=36`), 3× | iOS 27: `Glass` card and tab bar, UIKit sheet |
+|---|---|---|---|
+| ![Android sheet](docs/android-sheet.png) | ![Android sheet edge](docs/android-sheet-edge.png) | ![Android lens edge](docs/android-lens-edge.png) | ![iOS](docs/ios-sheet.png) |
+
+| Android: `Glass` card (rose tint, blur 40) | iOS: `Glass` card, live | Web: `GlassSheet` | Linux: `GlassSheet` |
+|---|---|---|---|
+| ![Android card](docs/android-card.png) | ![iOS card](docs/ios-card.png) | ![Web sheet](docs/web-sheet.png) | ![Linux sheet](docs/linux-sheet.png) |
+
+The screenshots are of the example app in `example/` (below).
 
 ## What each host draws
 
@@ -20,10 +33,23 @@ Two components, one per job:
 | Android 13+ | Exact's `backdrop-filter` (live blur, RenderEffect) and the tint | The screen beneath, blurred, through an AGSL lens at the edge, with the light the edge catches, the dim, the tint and the rim |
 | Android 12 | Exact's `backdrop-filter` (live blur) and the tint | The same without the lens: flat frosted glass |
 | Android 10–11 | The tint (Exact draws no backdrop blur before 12) | Flat frosted glass: the blur is the package's own, on the CPU, so it works here too |
-| iOS 15+ | `glass-view`: UIKit's material, live; Liquid Glass (`UIGlassEffect`) with `material="glass"` on iOS 26 | Nothing: UIKit's sheet has its own material (Liquid Glass on iOS 26). Leave the sheet's background unset. |
-| Web | `glass-view`: CSS `backdrop-filter: blur() saturate()`, live; the solid `fallback` where the browser has none | Nothing |
-| Linux, Windows | Exact's `backdrop-filter`: the painted host blurs the page beneath in-app (`host/painted`, Ink and the CPU painter) | Nothing: a desktop `modal` route is drawn as written, no sheet |
-| macOS | Exact's `backdrop-filter` (it samples the parent's subtree: keep the glass a sibling of what it covers) | Nothing |
+| iOS 15+ | `glass-view`: UIKit's material, live; Liquid Glass (`UIGlassEffect`) with `material="glass"` on iOS 26 | Nothing: UIKit's sheet has its own material (Liquid Glass on iOS 26). Set the route's background to `"unset"`. |
+| Web | `glass-view`: CSS `backdrop-filter: blur() saturate()`, live; the solid `fallback` where the browser has none | `glass-view` filling the sheet: the browser blurs the page beneath live |
+| Linux, Windows | Exact's `backdrop-filter`: the painted host blurs the page beneath in-app (`host/painted`, Ink and the CPU painter) | Exact's `backdrop-filter` under the tint, filling the route (a desktop `modal` route is a page over the page, not a sheet) |
+| macOS | Exact's `backdrop-filter` (it samples the parent's subtree: keep the glass a sibling of what it covers) | The solid `fallback` |
+
+## What was checked, and where
+
+On 2026-12-05, with the example app (`example/`) on Exact `main` at `94c10cb93`:
+
+| Host | How | Result |
+|---|---|---|
+| Android 15 (API 35, x86_64 emulator, host GPU) | Release APK; light and dark; the sheet opened and closed seven times; dragged to its large detent; close-ups at 2–3× | `GlassSheet` blurs the page beneath (not a tint); the copy was taken every time (no `PixelCopy` failure in the log); the backdrop stays put as the sheet moves; the AGSL edge light is visible and the lens visibly bends stripes and letters at the edge (`refraction=36` in the example's Lens sheet; at the default 14 dp over a 24 dp blur it is subtle). `Glass`: Exact's live blur. |
+| iOS 27.2 (iPhone 12 Pro, USB) | Development build signed on Linux; light and dark | `Glass` is UIKit's material, live (blurred letters and colours move under it); the sheet is UIKit's own Liquid Glass sheet. |
+| Web (headless Chromium) | `bun exact.mjs test web` (3 tests) and screenshots, light and dark | `Glass` and `GlassSheet` blur live. |
+| Linux (painted host, headless) | `bun exact.mjs test linux` (3 tests) and screenshots, light and dark | `Glass` and `GlassSheet` blur live. |
+| Android 10–12 | Not run | The CPU blur path is the same code as on 15; the lens is skipped below 13. |
+| Windows, macOS | Not run (no build host here) | Same Contract as Linux (Windows) or a solid sheet ground (macOS). |
 
 Window-level glass (the desktop showing through the window: Windows 11's Mica
 or Acrylic, KDE's blur-behind) is not offered. It needs the window's own handle
@@ -34,15 +60,13 @@ Windows or Linux package reaches the window only through
 
 ## Install
 
-Not on npm yet. Pack it and vendor the tarball, as the app's other local
-libraries are vendored:
-
 ```sh
-cd exact-glass && bun pm pack --destination ../my-app/vendor
-cd ../my-app && bun add exact-glass@file:vendor/exact-glass-0.1.0.tgz
+bun add exact-glass
 ```
 
-The package needs no configuration, permission or Maven library.
+The package needs no configuration, permission or Maven library. Native
+builds (`bun exact.mjs android`, `ios`) compile its Kotlin and Swift with the
+app.
 
 ## Use
 
@@ -53,10 +77,13 @@ use Glass, GlassSheet from "exact-glass/glass"
 ### `Glass`
 
 Put it in the box it frosts, give that box a clear ground, and it fills the box
-under the box's content (`position="absolute" inset=0 z-index=-1`):
+under the box's content (`position="absolute" inset=0 z-index=-1`). Give the
+box a `z-index` of its own (any, `0` is enough): without one the glass's
+`z-index=-1` sinks below the page the box floats over, and on the web nothing
+of it shows.
 
 ```
-row position="relative" border-radius=20 overflow="hidden" padding="8px 14px"
+row position="relative" z-index=1 border-radius=20 overflow="hidden" padding="8px 14px"
   Glass(blur=24, tint="rgba(250,250,252,0.62)", fallback="#F4F4F6", dim=0, radius=20, corners="all",
     rim="rgba(255,255,255,0.5)", testId="pill-glass")
   text "Search chargers"
@@ -69,19 +96,25 @@ border's colour, `""` for none), `testId`.
 
 ### `GlassSheet`
 
-Put it in a modal route's box and clear the route's ground on Android:
+Put it in a modal route's box and clear the route's ground: `"unset"` on iOS
+(UIKit's sheet then shows its own material) and `"transparent"` everywhere else
+(GlassSheet is the ground there):
 
 ```
 column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="medium large"
   position="absolute" inset=0 display="flex" flex-direction="column"
-  background-color=(page.platform == "android" ? "transparent" : "unset")
+  background-color=(page.platform == "ios" ? "unset" : "transparent")
   GlassSheet(tint=(dark ? "#1E2229C7" : "#ECEEF2B3"), fallback=(dark ? "#1E2229" : "#ECEEF2"),
     rim=(dark ? "#FFFFFF2E" : "#FFFFFFE6"), testId="sheet-glass")
   header …
-  list … background-color=(page.platform == "android" ? "transparent" : "unset")
+  list … background-color=(page.platform == "ios" ? "unset" : "transparent")
 ```
 
-It is measured to Exact's Material sheet. The route is laid out 48 dp below the
+`"unset"` is a clear ground on the web and Linux too, so a route written
+`(page.platform == "android" ? "transparent" : "unset")` shows its text over the
+page there unless GlassSheet draws under it (it does from this release).
+
+On Android it is measured to Exact's Material sheet. The route is laid out 48 dp below the
 sheet's top (the drag handle's zone) and the sheet's top corners are rounded at
 28 dp, so the glass reaches 48 dp up over the handle's zone and rounds with the
 sheet. It runs 120 dp past the route's bottom, under the gesture bar, to the
@@ -90,7 +123,8 @@ sheet's foot. `dim` is 0.32, Material's scrim.
 ### `glass-view`
 
 The package view itself, for full control (Android, iOS and the web). Guard it
-by platform where you write it.
+by platform where you write it, and place it yourself (`position="absolute"
+inset=0`, or the box you want): the glass fills the view.
 
 | Prop | Default | Meaning |
 |---|---|---|
@@ -190,6 +224,13 @@ in Exact as an app-level option (a window material, as macOS's
   the copy: it shows as the window's background there.
 - **Android: placement lags a frame.** The view learns that the sheet moved when
   the window next draws, so the backdrop is drawn one frame behind a fast drag.
+- **Android: Exact-internal placement.** The view finds where Exact drew it
+  through `Natives.transform`, an `internal` of Exact's canvas module, by
+  name. Checked against Exact `94c10cb93`; a later Exact that renames it gets
+  the solid `fallback`, never a misplaced backdrop.
+- **Android: `Glass` is Exact's blur.** Its strength is Exact's; on the
+  Android 15 emulator a 24-point blur left fine stripes faintly visible where
+  the web smooths them out. The package does not change it.
 - **Web: no lens.** CSS cannot bend a backdrop; `highlight` is drawn as inset
   shadows.
 - **iOS: `saturation`, `dim` and Liquid Glass.** UIKit's materials fix their own
@@ -205,6 +246,29 @@ sh test/kotlin.sh       # the Android half's props, colours and blur on a plain 
 `test/kotlin.sh` compiles with the Kotlin compiler an Exact Android build has
 already put in Gradle's cache. The drawing itself is checked on devices
 (test/checklist.md).
+
+## Example
+
+`example/` is an Exact app over a busy, colourful page: a `Glass` card with
+switches for its radius, tint and blur, a floating `Glass` tab bar, a
+`GlassSheet` (the bar's middle button) and, on Android, a Lens sheet that
+draws `glass-view` with almost no blur and a wide lens (the search button). To
+run it:
+
+```sh
+cd example
+bun tools/pack-package.mjs   # packs the package into vendor/ and installs it
+bun exact.mjs web            # or: test web, linux, android, ios --device
+```
+
+## Compatibility
+
+| exact-glass | Exact |
+|---|---|
+| 0.1.x | `main` at `94c10cb93` (December 2026) |
+
+Exact has no releases or tags. A later `main` will probably work; the Android
+placement lookup is the part most likely to need a release when Exact changes.
 
 ## Licence
 

@@ -57,7 +57,8 @@ const supports = (win) => {
 class GlassBox {
   constructor({ element, props }) {
     const doc = element.ownerDocument;
-    element.style.position ||= 'relative';
+    // The element's own place is the page's (the components write `position="absolute" inset=0`): an inline
+    // `position` here would win over Exact's and lay the view out in the flow, at no size.
     this.box = doc.createElement('div');
     this.box.className = 'exact-glass';
     this.box.setAttribute('aria-hidden', 'true');

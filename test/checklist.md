@@ -24,10 +24,18 @@ happened beside each step.
 build: 1–4 and 6 seen; 5 seen twice while the emulator's render thread was
 stalled uploading map textures.
 
+2026-12-05, Android 15 emulator (API 35, x86_64, host GPU through WHPX), the
+example app (`example/`), release APK: 1, 2, 3 (the Lens sheet, refraction 36,
+bends stripes and letters at the edge) and 4 seen; 6 in part (dragging the sheet worked; it was
+closed with Back, not Done); the sheet opened seven
+times with no `glass-view:` line in the log, so 5 was not seen.
+
 ## iOS
 
 1. A `Glass` over a list: UIKit's material, live as the list scrolls.
 2. `material="glass"` on iOS 26: Liquid Glass, tinted by `tint`.
 
-Not yet run on a device: the iOS half was compiled into VoltAI's iPhone build
-(2026-12-05), which uses no `Glass` on iOS.
+2026-12-05, iPhone 12 Pro, iOS 27.2.1, the example app (development build
+signed on Linux): 1 seen in light and dark (blurred letters and colours under the
+card, which follows the tint and blur switches); the sheet is UIKit's own glass.
+2 not run (the example uses the default material).

@@ -1,0 +1,139 @@
+// The exact-glass example: a busy, colourful page (app.ts's bands, a fine stripe, big words)
+// under three kinds of glass: a frosted card at the top with the switches (radius, tint, blur),
+// a floating glass tab bar at the bottom, and a sheet whose ground is GlassSheet on Android.
+// Scroll the page under the card and the bar: on a host with a live blur the bands soften
+// beneath them; the sheet's ground is the page as it was when the sheet opened, blurred.
+use Glass, GlassSheet from "exact-glass/glass"
+
+routes nav
+  home "/"
+    sheet "/sheet"
+    lens "/lens"
+
+shape Band
+  id: string
+  title: string
+  caption: string
+  paint: string
+  ink: string
+
+shape Page
+  platform: string
+
+shape Viewport
+  prefersColorScheme: string
+
+// The tint the switch names, as the card draws it over the blur.
+// "auto" is light or dark with the scheme.
+fn tintOf(name: string, dark: bool): string = name == "auto" ? (dark ? "rgba(18,20,26,0.55)" : "rgba(250,250,252,0.55)") : name == "clear" ? "rgba(255,255,255,0.08)" : name == "dark" ? "rgba(18,20,26,0.55)" : name == "rose" ? "rgba(255,64,129,0.32)" : "rgba(250,250,252,0.55)"
+fn fallbackOf(name: string, dark: bool): string = name == "auto" ? (dark ? "#1C1F26" : "#F2F3F6") : name == "dark" ? "#1C1F26" : name == "rose" ? "#F7C6D9" : "#F2F3F6"
+fn inkOn(name: string, dark: bool): string = name == "light" or name == "auto" and not dark ? "#14161B" : "#FFFFFF"
+
+component Example
+  resource page = exactPage() as shape Page
+  resource media = exactViewport() as shape Viewport
+  resource bands = bands() as shape Band[] else empty()
+  state radius = 24
+  state tint = "auto"
+  state blur = 24
+  state tab = "home"
+  derive onAndroid = page.platform == "android"
+  derive dark = media.prefersColorScheme == "dark"
+  derive ink = inkOn(tint, dark)
+  derive barTint = dark ? "rgba(24,26,32,0.5)" : "rgba(250,250,252,0.5)"
+  derive barInk = dark ? "#FFFFFF" : "#14161B"
+
+  action chooseRadius(r: number)
+    radius = r
+  action chooseTint(name: string)
+    tint = name
+  action chooseBlur(b: number)
+    blur = b
+  action pick(name: string)
+    tab = name
+  action openLens
+    nav = push(nav, "/lens")
+  action openSheet
+    nav = push(nav, "/sheet")
+  action back
+    nav = back(nav)
+  action follow(url: string)
+    nav = go(nav, url)
+
+  view
+    main testId="root" navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
+      for e in stack(nav) key=e.id
+        if e.name == "home"
+          column navigationKey=`${e.id}` navigationScroll="page" position="absolute" inset=0 display="flex" flex-direction="column"
+            // The busy page, the whole route: the card and the bar float over it.
+            scroll id="page" flex=1 min-height=0 testId="page"
+              column padding-bottom=120
+                for b in bands key=b.id
+                  column height=168 padding="18px 20px" justify-content="flex-end" gap=2 background-image=b.paint testId=`band-${b.id}`
+                    text b.title font-size=46 font-weight=800 color=b.ink
+                    text b.caption font-size=15 font-weight=600 color=b.ink
+                  row height=56 align-items="center" justify-content="space-around" background-color="#0E0F12"
+                    for w in ["EXACT", "GLASS", "BLUR", "LENS"] key=w
+                      text w font-size=20 font-weight=800 color="#FFFFFF" letter-spacing=2
+            // The card: Glass fills it under its content. Its switches change what Glass draws.
+            column position="absolute" z-index=1 top=(page.platform == "ios" ? "calc(var(--exact-safe-area-inset-top) + 4px)" : "12px") left=12 right=12 padding=14 gap=10 border-radius=radius overflow="hidden" testId="card"
+              Glass(blur=blur, tint=tintOf(tint, dark), fallback=fallbackOf(tint, dark), dim=0, radius=radius, corners="all", rim="rgba(255,255,255,0.55)", testId="card-glass")
+              text "Glass" font-size=26 font-weight=800 color=ink role="heading" aria-level=1
+              row gap=6 align-items="center" flex-wrap="wrap"
+                text "Radius" font-size=13 font-weight=700 color=ink width=52
+                for r in [0, 12, 24, 36] key=`${r}`
+                  button press=chooseRadius(r) aria-pressed=(radius == r) testId=`radius-${r}`
+                    text `${r}`
+              row gap=6 align-items="center" flex-wrap="wrap"
+                text "Tint" font-size=13 font-weight=700 color=ink width=52
+                for n in ["auto", "clear", "light", "dark", "rose"] key=n
+                  button press=chooseTint(n) aria-pressed=(tint == n) testId=`tint-${n}`
+                    text n
+              row gap=6 align-items="center" flex-wrap="wrap"
+                text "Blur" font-size=13 font-weight=700 color=ink width=52
+                for v in [0, 8, 24, 40] key=`${v}`
+                  button press=chooseBlur(v) aria-pressed=(blur == v) testId=`blur-${v}`
+                    text `${v}`
+            // The tab bar: a glass pill floating over the page's foot.
+            row position="absolute" z-index=1 bottom=16 left=24 right=24 height=64 border-radius=32 overflow="hidden" align-items="center" justify-content="space-around" testId="bar"
+              Glass(blur=24, tint=barTint, fallback=(dark ? "#1C1F26" : "#F2F3F6"), dim=0, radius=32, corners="all", rim=(dark ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.7)"), testId="bar-glass")
+              button press=pick("home") aria-pressed=(tab == "home") aria-label="Home" testId="tab-home"
+                image "symbol:home" color=barInk
+              button press=openLens aria-label="Open the lens sheet" testId="open-lens"
+                image "symbol:search" color=barInk
+              button press=openSheet aria-label="Open the sheet" testId="open-sheet"
+                image "symbol:layers" color=barInk
+              button press=pick("settings") aria-pressed=(tab == "settings") aria-label="Settings" testId="tab-settings"
+                image "symbol:settings" color=barInk
+        // The lens sheet, Android 13+: the package view itself, barely blurred and with a wide lens, so the
+        // stripes beneath show the edge bending them and the light along it. Elsewhere a plain sheet.
+        if e.name == "lens"
+          column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="medium large"
+            position="absolute" inset=0 display="flex" flex-direction="column"
+            background-color=(page.platform == "ios" ? "unset" : "transparent")
+            if onAndroid
+              glass-view position="absolute" top=-48 left=0 right=0 bottom=-120 z-index=-1 blurRadius=1.5 saturation=1.2
+                tint="#FFFFFF1F" fallback="#ECEEF2" dim=0 cornerRadius=28 corners="top" rim="#FFFFFFB3" refraction=36
+                highlight=0.9 aria-hidden=true testId="lens-glass"
+            header display="flex" align-items="center" gap=8 padding="8px 16px"
+              text "Lens" role="heading" aria-level=2 flex=1 testId="lens-title"
+              button id="back" press=back testId="lens-done"
+                text "Done"
+            text "A glass-view with almost no blur and a 36 dp lens: near the edge the page beneath bends inward." padding="8px 20px"
+        // The sheet: on Android its ground is clear and GlassSheet blurs the page it opened over;
+        // elsewhere the host's own sheet (UIKit's material on iOS) is left as it is.
+        if e.name == "sheet"
+          column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="medium large" navigationScroll="sheet-body"
+            position="absolute" inset=0 display="flex" flex-direction="column"
+            background-color=(page.platform == "ios" ? "unset" : "transparent")
+            GlassSheet(tint=(dark ? "#1E2229C7" : "#ECEEF2B3"), fallback=(dark ? "#1E2229" : "#ECEEF2"), rim=(dark ? "#FFFFFF2E" : "#FFFFFFE6"), testId="sheet-glass")
+            header display="flex" align-items="center" gap=8 padding="8px 16px"
+              text "GlassSheet" role="heading" aria-level=2 flex=1 testId="sheet-title"
+              button id="back" press=back testId="sheet-done"
+                text "Done"
+            scroll id="sheet-body" flex=1 min-height=0
+              column gap=12 padding="8px 20px 32px"
+                text "The page beneath this sheet, blurred." font-size=20 font-weight=700
+                text "On Android the sheet is drawn inside the page, so Exact's backdrop-filter cannot see what is under it. GlassSheet copies the window once as the sheet opens, blurs the copy and draws it where the sheet is, held still as the sheet moves." color="-exact-secondary-label"
+                text "On Android 13 and later the top edge bends what is beneath it and catches the light." color="-exact-secondary-label"
+                text "Drag the sheet up: the blurred bands stay where the bands are." color="-exact-secondary-label"
