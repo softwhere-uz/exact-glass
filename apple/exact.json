@@ -1,0 +1,16 @@
+{
+  "kind": "implementation",
+  "implements": "exact-glass@^0.1",
+  "platform": "apple",
+  "targets": ["ios"],
+  "shapes": {},
+  "options": {},
+  "names": [],
+  "views": ["glass-view"],
+  "hatches": [],
+  "sources": {
+    "swift": ["GlassModule.swift"]
+  },
+  "artifacts": [],
+  "class": "GlassModule"
+}

@@ -1,0 +1,28 @@
+{
+  "kind": "interface",
+  "name": "exact-glass",
+  "version": "0.1.0",
+  "substitute": "implementation",
+  "shapes": {},
+  "views": {
+    "glass-view": {
+      "props": {
+        "blurRadius": "option<number>",
+        "saturation": "option<number>",
+        "tint": "option<string>",
+        "fallback": "option<string>",
+        "dim": "option<number>",
+        "cornerRadius": "option<number>",
+        "corners": "option<string>",
+        "rim": "option<string>",
+        "rimWidth": "option<number>",
+        "material": "option<string>",
+        "snapshotKey": "option<string>",
+        "refraction": "option<number>",
+        "highlight": "option<number>"
+      },
+      "events": []
+    }
+  },
+  "names": []
+}

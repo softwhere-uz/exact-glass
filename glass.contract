@@ -1,0 +1,68 @@
+// exact-glass: frosted glass on every host, as two components.
+//
+// Glass: a frosted surface over live content (a pill, a bar, a card over a map or a list). Put it in
+// the box it frosts (the box positioned, its own background clear): it fills the box at
+// `z-index=-1`, under the box's content. iOS draws the package's `glass-view` (UIKit's material,
+// or Liquid Glass with material="glass"); the web draws it as CSS backdrop-filter. Android, Linux,
+// Windows and macOS draw Exact's own backdrop-filter, which blurs the page live there (on Android
+// from version 12; before it, the tint).
+//
+//   row position="relative" border-radius=20 overflow="hidden"
+//     Glass(blur=24, tint="rgba(250,250,252,0.62)", fallback="#F4F4F6", dim=0, radius=20, corners="all", rim="rgba(255,255,255,0.5)", testId="pill-glass")
+//     … the pill's content …
+//
+// blur: the Gaussian's σ in points (CSS `blur()`), 0 for none. tint: laid over the blur. fallback:
+// drawn instead of the blur where there is none to show. dim: black under the tint, 0-1. radius
+// and corners ("all", "top", "bottom"): the rounding. rim: a 1-point border's colour, "" for none.
+//
+// GlassSheet: a modal sheet's ground on Android, the one place Exact's own backdrop-filter cannot
+// reach (README.md, "Why a copy, on Android"); see below.
+
+shape GlassPage
+  platform: string
+
+component Glass
+  props
+    blur: number
+    tint: string
+    fallback: string
+    dim: number
+    radius: number
+    corners: string
+    rim: string
+    testId: string
+  resource page = exactPage() as shape GlassPage
+  derive packaged = page.platform == "ios" or page.platform == "web"
+  derive topRadius = (corners == "bottom" ? 0 : radius)
+  derive bottomRadius = (corners == "top" ? 0 : radius)
+  view
+    if packaged
+      glass-view position="absolute" inset=0 z-index=-1 blurRadius=blur tint=tint fallback=fallback dim=dim cornerRadius=radius corners=corners
+        rim=rim aria-hidden=true testId=testId
+    else
+      box position="absolute" inset=0 z-index=-1 background-color=(blur > 0 ? tint : fallback) backdrop-filter=(blur > 0 ? "blur(24px) saturate(1.8)" : "none")
+        border-top-left-radius=topRadius border-top-right-radius=topRadius border-bottom-left-radius=bottomRadius
+        border-bottom-right-radius=bottomRadius border-width=(rim != "" ? 1 : 0) border-style="solid"
+        border-color=(rim != "" ? rim : "transparent") aria-hidden=true testId=testId
+
+// GlassSheet: a modal route's frosted ground on Android, Exact's Material sheet measured. Put it
+// in the route's box (`navigationPresentation="modal"`, its `background-color` "transparent" on
+// Android). Exact lays the route out 48 dp below the sheet's top (the drag handle's zone) and
+// rounds the sheet's top corners at 28 dp, so the glass reaches 48 up over the handle's zone and
+// rounds with the sheet, `rim` ("" for none) along its top. It also runs 120 down, past the
+// route's bottom inset (the gesture bar), to the sheet's foot. Its dim stands in for the sheet's
+// 32 % scrim, which the copy of the screen is taken before. On Android 13+ its edge bends what is
+// beneath and catches the light (refraction 14 dp, highlight 0.5); before, it is flat frosted
+// glass. Elsewhere it draws nothing: iOS's sheet has UIKit's own material (Liquid Glass on iOS
+// 26), and a painted desktop sheet's backdrop is its own layer (leave its ground solid).
+component GlassSheet
+  props
+    tint: string
+    fallback: string
+    rim: string
+    testId: string
+  resource page = exactPage() as shape GlassPage
+  view
+    if page.platform == "android"
+      glass-view position="absolute" top=-48 left=0 right=0 bottom=-120 z-index=-1 blurRadius=24 tint=tint fallback=fallback
+        dim=0.32 cornerRadius=28 corners="top" rim=rim refraction=14 highlight=0.5 aria-hidden=true testId=testId

@@ -1,0 +1,13 @@
+{
+  "kind": "implementation",
+  "implements": "exact-glass@^0.1",
+  "platform": "web",
+  "targets": ["web"],
+  "shapes": {},
+  "options": {},
+  "names": [],
+  "views": ["glass-view"],
+  "hatches": [],
+  "sources": { "javascript": ["index.js"] },
+  "artifacts": []
+}

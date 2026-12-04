@@ -1,0 +1,99 @@
+// exact-glass on Android 13 and later: the Liquid Glass pass. One AGSL RuntimeShader draws the blurred copy of
+// what is beneath through a lens at the glass's rounded edge, then the dim, the tint and the light the edge catches.
+//
+// The lens: within `refraction` dp of the edge (by the rounded rectangle's signed distance), each pixel samples the
+// backdrop pulled in along the edge's normal, by up to half that band and more the nearer the edge, as a thick pane
+// bends what lies under its rim; deeper in, the glass is flat and samples straight down. The light: a highlight
+// along the edge, brightest where the edge faces the top left, and a fainter one opposite, as iOS 26's glass shows.
+// Written here from the geometry; no shader code is borrowed. Before Android 13 (no RuntimeShader), or with both
+// props 0, GlassView draws the flat frosted glass instead.
+package uz.softwhere.exactglass
+
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+
+
+@android.annotation.TargetApi(33)
+internal class Liquid {
+    private val shader = RuntimeShader(SOURCE)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val local = Matrix()
+    private var bound: Bitmap? = null
+    private var backdropShader: BitmapShader? = null
+
+    /** Draws the glass into (0, 0, [w], [h]), already clipped to its shape; false if it cannot. */
+    fun draw(canvas: Canvas, backdrop: Bitmap, windowToLocal: Matrix, windowW: Int, windowH: Int, w: Float, h: Float,
+             corners: FloatArray, props: GlassProps, density: Float): Boolean {
+        if (backdrop.isRecycled) return false
+        val source = backdropShader?.takeIf { bound === backdrop }
+            ?: BitmapShader(backdrop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also {
+                it.filterMode = BitmapShader.FILTER_MODE_LINEAR
+                backdropShader = it; bound = backdrop
+            }
+        // The copy's pixels to the window's (it is smaller), then the window's to this view's.
+        local.set(windowToLocal)
+        local.preScale(windowW.toFloat() / backdrop.width, windowH.toFloat() / backdrop.height)
+        source.setLocalMatrix(local)
+        shader.setInputShader("backdrop", source)
+        shader.setFloatUniform("size", w, h)
+        // Corners: top-left, top-right, bottom-right, bottom-left (each pair of the 8 radii is x, y; x is taken).
+        shader.setFloatUniform("radii", corners[0], corners[2], corners[4], corners[6])
+        shader.setFloatUniform("band", (props.refraction * density).coerceAtLeast(0.001f))
+        shader.setFloatUniform("bend", if (props.refraction > 0f) 0.5f else 0f)
+        shader.setFloatUniform("highlight", props.highlight)
+        shader.setFloatUniform("dim", props.dim)
+        val t = props.tint
+        shader.setFloatUniform("tint", ((t shr 16) and 0xFF) / 255f, ((t shr 8) and 0xFF) / 255f, (t and 0xFF) / 255f, (t ushr 24) / 255f)
+        paint.shader = shader
+        canvas.drawRect(0f, 0f, w, h, paint)
+        return true
+    }
+
+    companion object {
+        const val SOURCE = """
+uniform shader backdrop;
+uniform float2 size;
+uniform float4 radii;
+uniform float band;
+uniform float bend;
+uniform float highlight;
+uniform float dim;
+uniform float4 tint;
+
+// Signed distance to the rounded rectangle (negative inside), p from its centre, y down.
+float box(float2 p) {
+    float2 hs = size * 0.5;
+    float r = p.x > 0.0 ? (p.y > 0.0 ? radii.z : radii.y) : (p.y > 0.0 ? radii.w : radii.x);
+    r = min(r, min(hs.x, hs.y));
+    float2 q = abs(p) - hs + r;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+half4 main(float2 at) {
+    float2 p = at - size * 0.5;
+    float d = box(p);
+    // The edge's outward normal, from the distance's slope.
+    float e = 0.75;
+    float2 n = float2(box(p + float2(e, 0.0)) - box(p - float2(e, 0.0)), box(p + float2(0.0, e)) - box(p - float2(0.0, e)));
+    float len = length(n);
+    n = len > 0.0001 ? n / len : float2(0.0, -1.0);
+    // 1 at the edge, 0 a band in.
+    float rim = clamp(1.0 + d / band, 0.0, 1.0);
+    float pull = bend * band * rim * rim;
+    half4 c = backdrop.eval(at - n * pull);
+    c.rgb = c.rgb * (1.0 - dim);
+    c.rgb = mix(c.rgb, half3(tint.rgb), tint.a);
+    float lit = pow(rim, 3.0) * highlight;
+    float face = max(dot(n, normalize(float2(-0.55, -0.85))), 0.0);
+    float back = max(dot(n, normalize(float2(0.55, 0.85))), 0.0) * 0.35;
+    c.rgb = min(c.rgb + half3(lit * (face + back)), half3(1.0));
+    return half4(c.rgb, 1.0);
+}
+"""
+    }
+}

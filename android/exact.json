@@ -1,0 +1,14 @@
+{
+  "kind": "implementation",
+  "implements": "exact-glass@^0.1",
+  "platform": "android",
+  "targets": ["android"],
+  "shapes": {},
+  "options": {},
+  "names": [],
+  "views": ["glass-view"],
+  "hatches": [],
+  "sources": { "kotlin": ["."] },
+  "artifacts": [],
+  "class": "uz.softwhere.exactglass.GlassModule"
+}
