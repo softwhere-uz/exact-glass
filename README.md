@@ -141,10 +141,25 @@ inset=0`, or the box you want): the glass fills the view.
 | `highlight` | 0 | Android 13+ and the web: the light the edge catches, 0 to 1. |
 | `material` | `regular` | iOS: `ultraThin`, `thin`, `regular`, `thick`, `chrome`, `glass`, `glass-clear`. |
 | `snapshotKey` | `""` | Android: a new value copies the screen beneath again. |
+| `magnify` | 1 | Android 13+: how much larger the copy shows, about the glass's centre (a lifted lens). |
+| `clear` | 0 | Android: 1 draws only the refraction band and its light, and leaves the middle clear, so live content beneath shows through (a lens over content that changes). |
 
 On Android the view is the copy-of-the-screen glass described below: use it for
 modal surfaces, not over content that moves. It takes no touches (they go to
 what is above and around it) and is hidden from screen readers.
+
+### `GlassLens`
+
+A lens of clear glass over live content, such as a tab bar's selection lifted under a
+finger (iOS 26's): on Android a `glass-view` with `clear=1`, whose middle shows the page
+beneath as it changes while its rim bends a magnified copy of what was beneath when it
+appeared and catches the light. Mount it when the lens lifts and move it with a
+transform (the view reads where Exact drew it each frame). Off Android it draws the rim.
+
+```contract
+if held
+  GlassLens(radius=27, refraction=10, highlight=0.9, magnify=1.15, rim="rgba(255,255,255,0.7)", testId="lens")
+```
 
 ## Why a copy, on Android
 

@@ -4,6 +4,17 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - unreleased
+
+### Added
+
+- `glass-view` props `magnify` (Android 13+: the copy magnified about the glass's
+  centre) and `clear` (Android: only the refraction band and its light draw, the
+  middle shows the live page), for a lens lifted over content that changes.
+- `GlassLens` component: that lens on Android (clear middle, refracted and lit
+  rim); a plain rim elsewhere. Made for VoltAI's Android tab bar, whose held
+  selection lifts into a glass lens as iOS 26's does.
+
 ## [0.1.0] - 2026-12-05
 
 First release.

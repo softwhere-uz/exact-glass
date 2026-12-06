@@ -40,9 +40,11 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     /** The window as it was when the view arrived, small and unblurred, and the same blurred and saturated. */
     private var raw: Bitmap? = null
     private var blurred: Bitmap? = null
-    /** The window's size when it was copied, in pixels. */
+    /** The window's size when it was copied, in pixels, and the part of it the copy holds (all of it, or for clear
+     * glass the band of rows around the view: a lens moves along its bar, never far up or down). */
     private var windowW = 0
     private var windowH = 0
+    private val copyRect = android.graphics.Rect()
     private var capturedKey: String? = null
     private var capturing = false
     private var blurredFor = Pair(-1f, -1f)
@@ -92,7 +94,8 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     }
 
     fun release() {
-        blurred?.recycle(); blurred = null
+        if (blurred !== raw) blurred?.recycle()
+        blurred = null
         raw?.recycle(); raw = null
     }
 
@@ -119,22 +122,35 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         val decor = window.peekDecorView() ?: return
         val w = decor.width; val h = decor.height
         if (w <= 0 || h <= 0) { post { if (isAttachedToWindow) capture() }; return }
-        val f = Blur.downscale(props.blur * density)
-        val bitmap = try { Bitmap.createBitmap((w / f).coerceAtLeast(1), (h / f).coerceAtLeast(1), Bitmap.Config.ARGB_8888) }
+        // Clear glass (a lens) copies only the rows around it, at full size: a lens draws the copy sharp and small,
+        // and copying the whole window for it each time it lifts would cost a frame.
+        val region = android.graphics.Rect(0, 0, w, h)
+        if (props.clear > 0f && placement.read(placed)) {
+            (parent as? View)?.getLocationInWindow(origin)
+            val r = RectF(0f, 0f, width.toFloat(), height.toFloat())
+            Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }.mapRect(r)
+            val margin = 48f * density
+            region.set(0, (r.top - margin).toInt().coerceIn(0, h - 1), w, (r.bottom + margin).toInt().coerceIn(1, h))
+        }
+        val f = if (props.clear > 0f) 1 else Blur.downscale(props.blur * density)
+        val bitmap = try { Bitmap.createBitmap((region.width() / f).coerceAtLeast(1), (region.height() / f).coerceAtLeast(1), Bitmap.Config.ARGB_8888) }
         catch (e: Throwable) { log("glass-view: no memory for the window copy: $e"); return }
         val key = props.snapshotKey
         capturing = true
         try {
-            PixelCopy.request(window, bitmap, { result ->
+            PixelCopy.request(window, region, bitmap, { result ->
                 capturing = false
                 if (result != PixelCopy.SUCCESS) {
                     bitmap.recycle()
                     log("glass-view: PixelCopy refused the window ($result); drawing the fallback colour")
                     return@request
                 }
+                if (blurred !== raw) blurred?.recycle()
+                blurred = null
                 raw?.recycle()
                 raw = bitmap
                 windowW = w; windowH = h
+                copyRect.set(region)
                 capturedKey = key
                 blurredFor = Pair(-1f, -1f)
                 reblur()
@@ -153,15 +169,20 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         val source = raw ?: return
         val want = Pair(props.blur, props.saturation)
         if (blurred != null && blurredFor == want) return
-        val f = windowW.toFloat() / source.width
+        // Nothing to blur or saturate (a lens): the copy itself, with no pass over its pixels on the main thread.
+        if (props.blur <= 0f && props.saturation == 1f) {
+            if (blurred !== source) blurred?.takeIf { it !== raw }?.recycle()
+            blurred = source; blurredFor = want; return
+        }
+        val f = copyRect.width().toFloat() / source.width
         val w = source.width; val h = source.height
         val pixels = IntArray(w * h)
         source.getPixels(pixels, 0, w, 0, 0, w, h)
         Blur.saturate(pixels, props.saturation)
         Blur.gaussian(pixels, w, h, props.blur * density / f)
-        val out = blurred?.takeIf { it.width == w && it.height == h && it.isMutable } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val out = blurred?.takeIf { it !== raw && it.width == w && it.height == h && it.isMutable } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         out.setPixels(pixels, 0, w, 0, 0, w, h)
-        if (out !== blurred) blurred?.recycle()
+        if (out !== blurred && blurred !== raw) blurred?.recycle()
         blurred = out
         blurredFor = want
     }
@@ -184,12 +205,14 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
             (parent as? View)?.getLocationInWindow(origin)
             val toWindow = Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }
             val lens = liquid
-            if (toWindow.invert(inverse) && lens != null && lens.draw(canvas, backdrop, inverse, windowW, windowH, w, h, corners, props, density)) {
+            if (toWindow.invert(inverse) && lens != null && lens.draw(canvas, backdrop, inverse, copyRect, w, h, corners, props, density)) {
                 // Android 13+: the lens and the light at the edge, in one AGSL pass (Liquid.kt).
+            } else if (props.clear >= 1f) {
+                // Clear glass without the lens pass (before Android 13): the live page shows; the rim is drawn below.
             } else if (toWindow.invert(inverse)) {
                 canvas.save()
                 canvas.concat(inverse)
-                rect.set(0f, 0f, windowW.toFloat(), windowH.toFloat())
+                rect.set(copyRect)
                 canvas.drawBitmap(backdrop, null, rect, image)
                 canvas.restore()
                 if (props.dim > 0f) { fill.color = (Math.round(props.dim * 255f) shl 24); canvas.drawRect(0f, 0f, w, h, fill) }
@@ -212,6 +235,8 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
 
     private fun drawFallback(canvas: Canvas, w: Float, h: Float) {
         placedKnown = false
+        // Clear glass shows the page through it until its copy lands, never a solid stand-in.
+        if (props.clear >= 1f) return
         fill.color = props.fallback
         canvas.drawRect(0f, 0f, w, h, fill)
     }

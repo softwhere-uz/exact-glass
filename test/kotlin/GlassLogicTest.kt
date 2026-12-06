@@ -35,6 +35,8 @@ fun main() {
     check("corners top", p.radii().toList() == listOf(28f, 28f, 0f, 0f)) { p.radii().toList() }
     check("corners bottom", GlassProps(cornerRadius = 8f, corners = "bottom").radii().toList() == listOf(0f, 0f, 8f, 8f))
     check("unknown corners are all", GlassProps.from(mapOf("corners" to "left", "cornerRadius" to 4)::get).radii().toList() == listOf(4f, 4f, 4f, 4f))
+    check("a lens: magnify and clear", GlassProps.from(mapOf("magnify" to "1.2", "clear" to 1)::get).let { it.magnify == 1.2f && it.clear == 1f })
+    check("lens ranges are clamped and default flat", GlassProps.from(mapOf("magnify" to 0.5, "clear" to 7)::get).let { it.magnify == 1f && it.clear == 1f } && GlassProps().magnify == 1f && GlassProps().clear == 0f)
     check("ranges are clamped", GlassProps.from(mapOf("blurRadius" to -5, "dim" to 3, "saturation" to "NaN")::get).let { it.blur == 0f && it.dim == 1f && it.saturation == 1.8f })
 
     // The copy's scale: σ about three pixels in it, at most twelve times smaller.

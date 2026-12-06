@@ -33,6 +33,12 @@ data class GlassProps(
     val refraction: Float = 0f,
     /** Android 13+: the light caught along the edge, 0-1. */
     val highlight: Float = 0f,
+    /** Android 13+: how much larger what is beneath shows through the glass, about its centre (1: not at all), as
+     * a lens lifted over content magnifies it. */
+    val magnify: Float = 1f,
+    /** How clear the glass is inside its refraction band, 0-1: at 1 only the band (the bent, lit rim) draws and the
+     * inside shows the live page beneath, as a moving lens over content that changes does (Android). */
+    val clear: Float = 0f,
 ) {
     /** The radii of the top-left, top-right, bottom-right and bottom-left corners, in dp. */
     fun radii(): FloatArray {
@@ -78,6 +84,8 @@ data class GlassProps(
                 snapshotKey = text("snapshotKey") ?: "",
                 refraction = number("refraction", d.refraction).coerceIn(0f, 64f),
                 highlight = number("highlight", d.highlight).coerceIn(0f, 1f),
+                magnify = number("magnify", d.magnify).coerceIn(1f, 4f),
+                clear = number("clear", d.clear).coerceIn(0f, 1f),
             )
         }
     }

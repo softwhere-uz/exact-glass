@@ -80,3 +80,30 @@ component GlassSheet
     // macOS samples only the parent's subtree, which here is the route itself: a solid ground, never the page sharp.
     else if page.platform != "ios"
       box position="absolute" inset=0 z-index=-1 background-color=fallback aria-hidden=true testId=testId
+
+// GlassLens: a lens of clear glass lifted over live content (a tab bar's held selection, a magnifier), on Android:
+// the middle is clear, so the content beneath shows through it as it changes, and the rim bends a copy of what was
+// beneath when the lens appeared, magnified, and catches the light (Android 13+; before, the rim colour alone).
+// Mount it when the lens lifts (the copy is taken as it arrives, before the frame that draws it) and move it with a
+// transform: the view reads where Exact drew it each frame. Off Android it draws the rim alone (iOS has its own
+// glass; the web and the desktops a 1-point rim).
+//
+//   if held
+//     GlassLens(radius=27, refraction=10, highlight=0.9, magnify=1.15, rim="rgba(255,255,255,0.7)", testId="lens")
+component GlassLens
+  props
+    radius: number
+    refraction: number
+    highlight: number
+    magnify: number
+    rim: string
+    testId: string
+  resource page = exactPage() as shape GlassPage
+  view
+    if page.platform == "android"
+      glass-view position="absolute" inset=0 blurRadius=0 saturation=1 tint="transparent" fallback="transparent" dim=0
+        cornerRadius=radius corners="all" rim=rim refraction=refraction highlight=highlight magnify=magnify clear=1
+        aria-hidden=true testId=testId
+    else
+      box position="absolute" inset=0 border-radius=radius border-width=1 border-style="solid" border-color=rim
+        aria-hidden=true testId=testId

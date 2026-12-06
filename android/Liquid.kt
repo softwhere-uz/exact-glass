@@ -5,6 +5,8 @@
 // backdrop pulled in along the edge's normal, by up to half that band and more the nearer the edge, as a thick pane
 // bends what lies under its rim; deeper in, the glass is flat and samples straight down. The light: a highlight
 // along the edge, brightest where the edge faces the top left, and a fainter one opposite, as iOS 26's glass shows.
+// `magnify` samples the copy scaled about the glass's centre (a lifted lens), and `clear` fades the copy out past the
+// band, so a lens over live content shows that content through its middle and bends only its rim.
 // Written here from the geometry; no shader code is borrowed. Before Android 13 (no RuntimeShader), or with both
 // props 0, GlassView draws the flat frosted glass instead.
 package uz.softwhere.exactglass
@@ -27,7 +29,7 @@ internal class Liquid {
     private var backdropShader: BitmapShader? = null
 
     /** Draws the glass into (0, 0, [w], [h]), already clipped to its shape; false if it cannot. */
-    fun draw(canvas: Canvas, backdrop: Bitmap, windowToLocal: Matrix, windowW: Int, windowH: Int, w: Float, h: Float,
+    fun draw(canvas: Canvas, backdrop: Bitmap, windowToLocal: Matrix, copy: android.graphics.Rect, w: Float, h: Float,
              corners: FloatArray, props: GlassProps, density: Float): Boolean {
         if (backdrop.isRecycled) return false
         val source = backdropShader?.takeIf { bound === backdrop }
@@ -35,9 +37,10 @@ internal class Liquid {
                 it.filterMode = BitmapShader.FILTER_MODE_LINEAR
                 backdropShader = it; bound = backdrop
             }
-        // The copy's pixels to the window's (it is smaller), then the window's to this view's.
+        // The copy's pixels to the window's (it may be smaller, and only a band of rows), then the window's to this view's.
         local.set(windowToLocal)
-        local.preScale(windowW.toFloat() / backdrop.width, windowH.toFloat() / backdrop.height)
+        local.preTranslate(copy.left.toFloat(), copy.top.toFloat())
+        local.preScale(copy.width().toFloat() / backdrop.width, copy.height().toFloat() / backdrop.height)
         source.setLocalMatrix(local)
         shader.setInputShader("backdrop", source)
         shader.setFloatUniform("size", w, h)
@@ -47,6 +50,8 @@ internal class Liquid {
         shader.setFloatUniform("bend", if (props.refraction > 0f) 0.5f else 0f)
         shader.setFloatUniform("highlight", props.highlight)
         shader.setFloatUniform("dim", props.dim)
+        shader.setFloatUniform("magnify", props.magnify)
+        shader.setFloatUniform("clear", props.clear)
         val t = props.tint
         shader.setFloatUniform("tint", ((t shr 16) and 0xFF) / 255f, ((t shr 8) and 0xFF) / 255f, (t and 0xFF) / 255f, (t ushr 24) / 255f)
         paint.shader = shader
@@ -64,6 +69,8 @@ uniform float bend;
 uniform float highlight;
 uniform float dim;
 uniform float4 tint;
+uniform float magnify;
+uniform float clear;
 
 // Signed distance to the rounded rectangle (negative inside), p from its centre, y down.
 float box(float2 p) {
@@ -85,14 +92,19 @@ half4 main(float2 at) {
     // 1 at the edge, 0 a band in.
     float rim = clamp(1.0 + d / band, 0.0, 1.0);
     float pull = bend * band * rim * rim;
-    half4 c = backdrop.eval(at - n * pull);
+    // A lens magnifies what it is lifted over, about its centre.
+    float2 from = at - n * pull;
+    half4 c = backdrop.eval(size * 0.5 + (from - size * 0.5) / magnify);
     c.rgb = c.rgb * (1.0 - dim);
     c.rgb = mix(c.rgb, half3(tint.rgb), tint.a);
     float lit = pow(rim, 3.0) * highlight;
     float face = max(dot(n, normalize(float2(-0.55, -0.85))), 0.0);
     float back = max(dot(n, normalize(float2(0.55, 0.85))), 0.0) * 0.35;
     c.rgb = min(c.rgb + half3(lit * (face + back)), half3(1.0));
-    return half4(c.rgb, 1.0);
+    // Clear glass: past the band the copy fades out and the live page shows through; the band and its light stay.
+    float a = 1.0 - clear * (1.0 - smoothstep(0.0, 0.35, rim));
+    a = max(a, min(1.0, lit * (face + back) * 2.0));
+    return half4(c.rgb * a, a);
 }
 """
     }
