@@ -231,6 +231,13 @@ in Exact as an app-level option (a window material, as macOS's
 - **Android: `Glass` is Exact's blur.** Its strength is Exact's; on the
   Android 15 emulator a 24-point blur left fine stripes faintly visible where
   the web smooths them out. The package does not change it.
+- **Android: never put `Glass` inside a transformed box.** Exact's Android
+  reader draws a box with a `scale`, `translate` or `rotate` (or a transition
+  on one) as a layer of its own, and a `backdrop-filter` blurs only what its
+  own layer drew beneath it: inside a transformed box that is nothing, so
+  `Glass` shows its tint over the page unblurred. Keep the glass box and its
+  ancestors untransformed and animate a sibling layer instead (VoltAI's tab bar
+  swells a sibling highlight, not the capsule). Seen on Exact `96a0dbf06`.
 - **Web: no lens.** CSS cannot bend a backdrop; `highlight` is drawn as inset
   shadows.
 - **iOS: `saturation`, `dim` and Liquid Glass.** UIKit's materials fix their own
