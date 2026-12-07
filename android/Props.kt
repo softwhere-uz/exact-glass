@@ -39,6 +39,14 @@ data class GlassProps(
     /** How clear the glass is inside its refraction band, 0-1: at 1 only the band (the bent, lit rim) draws and the
      * inside shows the live page beneath, as a moving lens over content that changes does (Android). */
     val clear: Float = 0f,
+    /** Keeps the copy of what is beneath fresh, in ms between copies at most (0: one copy as the view arrives). A
+     * copy is taken after a window frame that changed something, and every few frames while a SurfaceView (a native
+     * map) lies beneath, whose frames the window never hears of. It is redrawn only when the copy changed. */
+    val live: Float = 0f,
+    /** Android 13+: the rim bends what lies just *outside* the glass into its edge (as a thick pane does with what is
+     * around it) instead of what is under it, so the copy is never read inside the glass, where it would hold the
+     * glass's own drawing (a tab bar's icons). */
+    val outside: Boolean = false,
 ) {
     /** The radii of the top-left, top-right, bottom-right and bottom-left corners, in dp. */
     fun radii(): FloatArray {
@@ -86,6 +94,8 @@ data class GlassProps(
                 highlight = number("highlight", d.highlight).coerceIn(0f, 1f),
                 magnify = number("magnify", d.magnify).coerceIn(1f, 4f),
                 clear = number("clear", d.clear).coerceIn(0f, 1f),
+                live = number("live", d.live).coerceIn(0f, 10_000f),
+                outside = when (val v = read("outside")) { is Boolean -> v; is Number -> v.toFloat() > 0f; is String -> v.trim() == "true" || v.trim().toFloatOrNull()?.let { it > 0f } == true; else -> false },
             )
         }
     }

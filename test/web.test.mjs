@@ -81,7 +81,7 @@ const web = readFileSync(resolve(here, 'web/index.js'), 'utf8');
 const swiftReads = ['blurRadius', 'tint', 'dim', 'cornerRadius', 'corners', 'rim', 'rimWidth', 'material'];
 check('Android reads every prop', props.every((p) => kotlin.includes(`"${p}"`)), props.filter((p) => !kotlin.includes(`"${p}"`)));
 check('iOS reads every prop it can draw', swiftReads.every((p) => swift.includes(`"${p}"`)), swiftReads.filter((p) => !swift.includes(`"${p}"`)));
-check('the web reads every prop it can draw', props.filter((p) => !['material', 'snapshotKey', 'refraction', 'magnify', 'clear'].includes(p)).every((p) => web.includes(`props.${p}`)), props.filter((p) => !web.includes(`props.${p}`)));
+check('the web reads every prop it can draw', props.filter((p) => !['material', 'snapshotKey', 'refraction', 'magnify', 'clear', 'live', 'outside'].includes(p)).every((p) => web.includes(`props.${p}`)), props.filter((p) => !web.includes(`props.${p}`)));
 const contract = readFileSync(resolve(here, 'glass.contract'), 'utf8');
 const attrs = [...contract.matchAll(/\n\s+glass-view ([\s\S]*?)testId=testId/g)].map((m) => [...m[1].matchAll(/([\w-]+)=/g)].map((a) => a[1]))[0] ?? [];
 const viewAttrs = attrs.filter((a) => !['position', 'inset', 'z-index', 'aria-hidden'].includes(a));

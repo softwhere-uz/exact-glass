@@ -161,6 +161,30 @@ if held
   GlassLens(radius=27, refraction=10, highlight=0.9, magnify=1.15, rim="rgba(255,255,255,0.7)", testId="lens")
 ```
 
+### `LiveGlass`
+
+A pane of clear glass over live content, as iOS 26's Liquid Glass tab bar is (a
+floating bar, a pill, a held selection). On Android (`glass-view` with `clear=1`,
+`outside=1`, `live`): what is beneath shows through sharp and live under a light
+`tint`, the rim (`refraction` dp) bends what lies just outside the glass into its
+edge, compressed and mirrored, and a thin line of light (`highlight`) runs along
+it. The rim reads a copy of the rows around the glass, kept fresh while `live`
+(after any frame that changed the page; every few frames over a SurfaceView, a
+native map, which the copy reads too) and never read inside the glass, so the
+glass's own content never shows in its rim. A copy that changed nothing is
+dropped. Pause `live` while the glass grows or moves past its box. Before
+Android 13 it is the tint alone; elsewhere a box of the tint with `rim`.
+
+```contract
+row position="relative" border-radius=31
+  LiveGlass(tint="rgba(255,255,255,0.45)", fallback="#F4F4F6", radius=31, refraction=12, highlight=0.85, rim="", live=true, testId="bar-glass")
+  … the bar's content …
+```
+
+Cost (Zenfone 10, Android 15): see CHANGELOG / the VoltAI PR that measured it.
+Each copy is a GPU read-back of a band of rows at half size, plus one of the
+SurfaceView beneath.
+
 ## Why a copy, on Android
 
 What does not work, and why:

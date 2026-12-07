@@ -1,7 +1,7 @@
 {
   "kind": "interface",
   "name": "exact-glass",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "substitute": "implementation",
   "shapes": {},
   "views": {
@@ -21,7 +21,9 @@
         "refraction": "option<number>",
         "highlight": "option<number>",
         "magnify": "option<number>",
-        "clear": "option<number>"
+        "clear": "option<number>",
+        "live": "option<number>",
+        "outside": "option<number>"
       },
       "events": []
     }

@@ -107,3 +107,35 @@ component GlassLens
     else
       box position="absolute" inset=0 border-radius=radius border-width=1 border-style="solid" border-color=rim
         aria-hidden=true testId=testId
+
+// LiveGlass: a pane of clear glass over live content, as iOS 26's Liquid Glass tab bar is (a floating bar, a pill, a
+// held selection), on Android. What is beneath shows through it sharp and live under a light `tint`; its rim bends
+// what lies just outside it into the edge (`refraction` dp wide) and catches a thin line of light (`highlight`, 0-1),
+// from a copy of the rows around it kept fresh while `live` (a copy after any frame that changed the page, and every
+// few frames over a SurfaceView, such as a native map, which the copy reads too). The copy is never read inside the
+// glass, so its own content (a tab bar's icons) never shows in the rim. Pause `live` while the glass itself grows or
+// moves past its box (a held bar swelling): the last copy stays. Android 13+; before, the tint and `rim` alone.
+// Elsewhere a box of the tint with the `rim` (iOS has its own glass: use UIKit's bar there).
+//
+//   row position="relative" border-radius=31
+//     LiveGlass(tint="rgba(255,255,255,0.35)", fallback="#F4F4F6", radius=31, refraction=9, highlight=0.8, rim="", live=true, testId="bar-glass")
+//     … the bar's content …
+component LiveGlass
+  props
+    tint: string
+    fallback: string
+    radius: number
+    refraction: number
+    highlight: number
+    rim: string
+    live: bool
+    testId: string
+  resource page = exactPage() as shape GlassPage
+  view
+    if page.platform == "android"
+      glass-view position="absolute" inset=0 z-index=-1 blurRadius=0 saturation=1 tint=tint fallback=fallback dim=0
+        cornerRadius=radius corners="all" rim=rim refraction=refraction highlight=highlight magnify=1 clear=1 outside=1
+        live=(live ? 16 : 0) aria-hidden=true testId=testId
+    else
+      box position="absolute" inset=0 z-index=-1 background-color=tint border-radius=radius border-width=(rim != "" ? 1 : 0)
+        border-style="solid" border-color=(rim != "" ? rim : "transparent") aria-hidden=true testId=testId

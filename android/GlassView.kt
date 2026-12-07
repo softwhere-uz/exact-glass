@@ -78,6 +78,21 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         true
     }
 
+    // `live`: the copy kept fresh (see [liveStep]). The window drew since the last copy; the copies are taken into
+    // scratch bitmaps, put together in `back`, and swapped with the shown one when they changed.
+    private val main = Handler(Looper.getMainLooper())
+    private var windowDrew = true
+    private val drew = ViewTreeObserver.OnDrawListener { windowDrew = true }
+    private val liveTick = Runnable { liveScheduled = false; liveStep() }
+    private var liveScheduled = false
+    private var quietCopies = 0
+    private var signature = 0L
+    private var back: Bitmap? = null
+    private var scratchWindow: Bitmap? = null
+    private var scratchSurface: Bitmap? = null
+    /** The view's own box in the copy's pixels: never read for the signature (its drawing changes as it is redrawn). */
+    private val selfInCopy = android.graphics.Rect()
+
     init {
         setWillNotDraw(false)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -88,26 +103,172 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     fun set(next: GlassProps) {
         val before = props
         props = next
-        if (isAttachedToWindow && next.snapshotKey != capturedKey) capture()
+        if (next.live > 0f) {
+            // Live glass copies on its own clock; a pause (live 0) keeps the last copy.
+            if (isAttachedToWindow) scheduleLive(0)
+        } else if (before.live > 0f) {
+            main.removeCallbacks(liveTick); liveScheduled = false
+        } else if (isAttachedToWindow && next.snapshotKey != capturedKey) capture()
         else if (before.blur != next.blur || before.saturation != next.saturation) reblur()
         invalidate()
     }
 
     fun release() {
+        main.removeCallbacks(liveTick); liveScheduled = false
         if (blurred !== raw) blurred?.recycle()
         blurred = null
         raw?.recycle(); raw = null
+        back?.recycle(); back = null
+        scratchWindow?.recycle(); scratchWindow = null
+        scratchSurface?.recycle(); scratchSurface = null
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         viewTreeObserver.addOnPreDrawListener(moved)
-        if (raw == null || props.snapshotKey != capturedKey) capture()
+        viewTreeObserver.addOnDrawListener(drew)
+        if (props.live > 0f) scheduleLive(0)
+        else if (raw == null || props.snapshotKey != capturedKey) capture()
     }
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnPreDrawListener(moved)
+        viewTreeObserver.removeOnDrawListener(drew)
+        main.removeCallbacks(liveTick); liveScheduled = false
         super.onDetachedFromWindow()
+    }
+
+    private fun scheduleLive(delay: Long) {
+        if (liveScheduled) { if (delay > 0) return; main.removeCallbacks(liveTick) }
+        liveScheduled = true
+        main.postDelayed(liveTick, delay)
+    }
+
+    /**
+     * Live glass: copy again when the window drew since the last copy (something on the page changed) or a
+     * SurfaceView lies beneath (a native map, whose frames the window never hears of), at most every `live` ms; when
+     * copies come back unchanged, slow to every 4 × `live` ms (at least 100). A copy that changed nothing outside the
+     * glass is dropped, so the glass is not redrawn, and an idle page costs no frames.
+     */
+    private fun liveStep() {
+        if (!isAttachedToWindow || props.live <= 0f) return
+        val period = props.live.toLong().coerceAtLeast(8L)
+        if (!capturing) {
+            val window = activity(context)?.window
+            val decor = window?.peekDecorView()
+            val region = if (decor != null && decor.width > 0 && decor.height > 0) band(decor.width, decor.height) else null
+            if (window != null && region != null) {
+                val surface = surfaceUnder(decor!!, region)
+                if (windowDrew || surface != null || raw == null) {
+                    windowDrew = false
+                    copyLive(window, decor.width, decor.height, region, surface)
+                }
+            }
+        }
+        scheduleLive(if (quietCopies >= 3) maxOf(period * 4, 100L) else period)
+    }
+
+    /** The rows around the glass on screen (a lens or a bar moves along, never far up or down), or null before Exact
+     * has placed it. Also notes where the glass itself is in them. */
+    private fun band(w: Int, h: Int): android.graphics.Rect? {
+        if (!placement.read(placed)) return null
+        (parent as? View)?.getLocationInWindow(origin)
+        val r = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }.mapRect(r)
+        val margin = 48f * density
+        val top = (r.top - margin).toInt().coerceIn(0, h - 1)
+        val bottom = (r.bottom + margin).toInt().coerceIn(top + 1, h)
+        selfInCopy.set(r.left.toInt() - 2, r.top.toInt() - top - 2, r.right.toInt() + 2, r.bottom.toInt() - top + 2)
+        return android.graphics.Rect(0, top, w, bottom)
+    }
+
+    /** The largest visible SurfaceView that reaches into [region] (window pixels), if any. */
+    private fun surfaceUnder(root: View, region: android.graphics.Rect): Pair<android.view.SurfaceView, android.graphics.Rect>? {
+        var best: Pair<android.view.SurfaceView, android.graphics.Rect>? = null
+        var bestArea = 0
+        val at = IntArray(2)
+        fun walk(v: View) {
+            if (v.visibility != VISIBLE || v === this) return
+            if (v is android.view.SurfaceView && v.width > 0 && v.height > 0) {
+                v.getLocationInWindow(at)
+                val r = android.graphics.Rect(at[0], at[1], at[0] + v.width, at[1] + v.height)
+                if (r.intersect(region) && r.width() * r.height() > bestArea) { bestArea = r.width() * r.height(); best = v to r }
+            }
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        return best
+    }
+
+    /** Copies [region] of the window at half size, the SurfaceView beneath it first (the window's copy holds a hole
+     * where a SurfaceView shows), and puts them together. */
+    private fun copyLive(window: Window, w: Int, h: Int, region: android.graphics.Rect, surface: Pair<android.view.SurfaceView, android.graphics.Rect>?) {
+        val f = 2
+        val bw = (region.width() / f).coerceAtLeast(1); val bh = (region.height() / f).coerceAtLeast(1)
+        val win = scratchWindow?.takeIf { it.width == bw && it.height == bh }
+            ?: try { Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888) } catch (e: Throwable) { log("glass-view: no memory for the live copy: $e"); return }
+                .also { scratchWindow?.recycle(); scratchWindow = it }
+        capturing = true
+        val copyWindow = {
+            try {
+                PixelCopy.request(window, region, win, { result ->
+                    capturing = false
+                    if (result == PixelCopy.SUCCESS && isAttachedToWindow) compose(win, w, h, region, f, surface?.second)
+                }, main)
+            } catch (e: IllegalArgumentException) { capturing = false }
+        }
+        if (surface == null) { copyWindow(); return }
+        val (view, part) = surface
+        val sw = (part.width() / f).coerceAtLeast(1); val sh = (part.height() / f).coerceAtLeast(1)
+        val sb = scratchSurface?.takeIf { it.width == sw && it.height == sh }
+            ?: Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888).also { scratchSurface?.recycle(); scratchSurface = it }
+        val at = IntArray(2); view.getLocationInWindow(at)
+        val src = android.graphics.Rect(part).apply { offset(-at[0], -at[1]) }
+        try {
+            PixelCopy.request(view, src, sb, { result ->
+                surfaceCopied = result == PixelCopy.SUCCESS
+                copyWindow()
+            }, main)
+        } catch (e: IllegalArgumentException) { surfaceCopied = false; copyWindow() }
+    }
+    private var surfaceCopied = false
+    private val composePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    private fun compose(win: Bitmap, w: Int, h: Int, region: android.graphics.Rect, f: Int, part: android.graphics.Rect?) {
+        val out = back?.takeIf { it.width == win.width && it.height == win.height && it !== raw }
+            ?: Bitmap.createBitmap(win.width, win.height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        val sb = scratchSurface
+        if (part != null && surfaceCopied && sb != null) {
+            out.eraseColor(0)
+            rect.set((part.left - region.left) / f.toFloat(), (part.top - region.top) / f.toFloat(), (part.right - region.left) / f.toFloat(), (part.bottom - region.top) / f.toFloat())
+            c.drawBitmap(sb, null, rect, composePaint)
+            c.drawBitmap(win, 0f, 0f, composePaint)
+        } else {
+            out.eraseColor(0)
+            c.drawBitmap(win, 0f, 0f, null)
+        }
+        val sig = signatureOf(out, f)
+        if (raw != null && sig == signature && copyRect == region) { quietCopies++; back = out; return }
+        signature = sig; quietCopies = 0
+        val shown = raw
+        raw = out; blurred = out; blurredFor = Pair(props.blur, props.saturation)
+        back = shown
+        windowW = w; windowH = h
+        copyRect.set(region)
+        invalidate()
+    }
+
+    /** A hash of a grid of the copy's pixels outside the glass itself. */
+    private fun signatureOf(b: Bitmap, f: Int): Long {
+        var s = 1125899906842597L
+        val cols = 40; val rows = 8
+        for (j in 0 until rows) for (i in 0 until cols) {
+            val x = (b.width - 1) * i / (cols - 1); val y = (b.height - 1) * j / (rows - 1)
+            if (selfInCopy.contains(x * f, y * f)) continue
+            s = 31 * s + b.getPixel(x, y)
+        }
+        return s
     }
 
     // Declined: the sequence goes to what is around and above the glass (LLP 1133.008 D8).
@@ -208,7 +369,10 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
             if (toWindow.invert(inverse) && lens != null && lens.draw(canvas, backdrop, inverse, copyRect, w, h, corners, props, density)) {
                 // Android 13+: the lens and the light at the edge, in one AGSL pass (Liquid.kt).
             } else if (props.clear >= 1f) {
-                // Clear glass without the lens pass (before Android 13): the live page shows; the rim is drawn below.
+                // Clear glass without the lens pass (before Android 13): the live page shows under the tint; the rim
+                // is drawn below.
+                fill.color = props.tint
+                canvas.drawRect(0f, 0f, w, h, fill)
             } else if (toWindow.invert(inverse)) {
                 canvas.save()
                 canvas.concat(inverse)
@@ -235,8 +399,8 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
 
     private fun drawFallback(canvas: Canvas, w: Float, h: Float) {
         placedKnown = false
-        // Clear glass shows the page through it until its copy lands, never a solid stand-in.
-        if (props.clear >= 1f) return
+        // Clear glass shows the page through it (under its tint) until its copy lands, never a solid stand-in.
+        if (props.clear >= 1f) { fill.color = props.tint; canvas.drawRect(0f, 0f, w, h, fill); return }
         fill.color = props.fallback
         canvas.drawRect(0f, 0f, w, h, fill)
     }

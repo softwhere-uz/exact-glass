@@ -52,6 +52,12 @@ internal class Liquid {
         shader.setFloatUniform("dim", props.dim)
         shader.setFloatUniform("magnify", props.magnify)
         shader.setFloatUniform("clear", props.clear)
+        // Outside: the rim mirrors what lies from 1.5 dp to 1.5 dp + 2.2 bands beyond the edge, and the light is a thin
+        // line (2 dp) at the edge rather than the whole band.
+        shader.setFloatUniform("outside", if (props.outside) 1f else 0f)
+        shader.setFloatUniform("gap", 1.5f * density)
+        shader.setFloatUniform("span", 1.2f)
+        shader.setFloatUniform("shine", if (props.outside) (2f * density).coerceAtMost(props.refraction * density).coerceAtLeast(0.001f) else (props.refraction * density).coerceAtLeast(0.001f))
         val t = props.tint
         shader.setFloatUniform("tint", ((t shr 16) and 0xFF) / 255f, ((t shr 8) and 0xFF) / 255f, (t and 0xFF) / 255f, (t ushr 24) / 255f)
         paint.shader = shader
@@ -71,6 +77,10 @@ uniform float dim;
 uniform float4 tint;
 uniform float magnify;
 uniform float clear;
+uniform float outside;
+uniform float gap;
+uniform float span;
+uniform float shine;
 
 // Signed distance to the rounded rectangle (negative inside), p from its centre, y down.
 float box(float2 p) {
@@ -91,20 +101,34 @@ half4 main(float2 at) {
     n = len > 0.0001 ? n / len : float2(0.0, -1.0);
     // 1 at the edge, 0 a band in.
     float rim = clamp(1.0 + d / band, 0.0, 1.0);
-    float pull = bend * band * rim * rim;
-    // A lens magnifies what it is lifted over, about its centre.
-    float2 from = at - n * pull;
-    half4 c = backdrop.eval(size * 0.5 + (from - size * 0.5) / magnify);
+    float2 from;
+    if (outside > 0.5) {
+        // What lies beyond the edge, mirrored in: the edge shows what is just past it (gap), each point deeper in what
+        // lies (1 + span) times as far out, as a pane's rounded edge reflects and bends what is around it (iOS 26's
+        // tab bar shows the rows above and below it upside down in its rim).
+        from = at + n * (gap + max(-d, 0.0) * (1.0 + span));
+    } else {
+        float pull = bend * band * rim * rim;
+        // A lens magnifies what it is lifted over, about its centre.
+        from = size * 0.5 + ((at - n * pull) - size * 0.5) / magnify;
+    }
+    half4 c = backdrop.eval(from);
     c.rgb = c.rgb * (1.0 - dim);
     c.rgb = mix(c.rgb, half3(tint.rgb), tint.a);
-    float lit = pow(rim, 3.0) * highlight;
+    // The light: brightest where the edge faces the top left, fainter opposite, within `shine` of the edge.
+    float glint = clamp(1.0 + d / shine, 0.0, 1.0);
+    float lit = pow(glint, outside > 0.5 ? 1.5 : 3.0) * highlight;
     float face = max(dot(n, normalize(float2(-0.55, -0.85))), 0.0);
-    float back = max(dot(n, normalize(float2(0.55, 0.85))), 0.0) * 0.35;
-    c.rgb = min(c.rgb + half3(lit * (face + back)), half3(1.0));
-    // Clear glass: past the band the copy fades out and the live page shows through; the band and its light stay.
+    float back = max(dot(n, normalize(float2(0.55, 0.85))), 0.0) * (outside > 0.5 ? 0.5 : 0.35);
+    // An outside rim (a bar) is a thin line all round, as iOS 26's: a floor of light everywhere along it.
+    float light = lit * ((outside > 0.5 ? 0.3 : 0.0) + face + back);
+    // Clear glass: past the band the copy fades out and the live page shows through, under the tint alone.
     float a = 1.0 - clear * (1.0 - smoothstep(0.0, 0.35, rim));
-    a = max(a, min(1.0, lit * (face + back) * 2.0));
-    return half4(c.rgb * a, a);
+    half3 rgb = c.rgb * a + half3(tint.rgb) * tint.a * (1.0 - a);
+    float alpha = a + tint.a * (1.0 - a);
+    rgb = min(rgb + half3(light), half3(1.0));
+    alpha = max(alpha, min(1.0, light * 2.0));
+    return half4(rgb, alpha);
 }
 """
     }

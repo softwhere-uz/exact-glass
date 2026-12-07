@@ -1,6 +1,6 @@
 {
   "kind": "implementation",
-  "implements": "exact-glass@^0.2",
+  "implements": "exact-glass@^0.3",
   "platform": "web",
   "targets": ["web"],
   "shapes": {},

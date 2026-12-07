@@ -4,6 +4,30 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - unreleased
+
+### Added
+
+- `glass-view` prop `live` (Android): the copy of what is beneath is kept fresh,
+  at most every `live` ms: after a window frame that changed the page, and every
+  few frames while a SurfaceView (a native map) lies beneath, which the copy now
+  reads too (`PixelCopy` of the SurfaceView under the window's copy). A copy that
+  changed nothing outside the glass is dropped, so an idle page costs no frames.
+- `glass-view` prop `outside` (Android 13+): the rim bends what lies just outside
+  the glass into its edge (mirrored, as a pane's rounded edge
+  shows what is around it) instead of what is under it, with a thin line of
+  light along the edge. The copy is never read inside the glass, so its own
+  content (a tab bar's icons) never shows in the rim.
+- `LiveGlass` component: a pane of clear, live glass on Android (a floating tab
+  bar, a pill, a held selection), as iOS 26's Liquid Glass tab bar is: what is
+  beneath shows sharp under a light tint, the rim refracts and catches the light.
+  A box of the tint elsewhere.
+
+### Changed
+
+- Clear glass (`clear` 1) draws its `tint` over the live page, in the middle and
+  before the copy lands (it drew nothing there), and before Android 13.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

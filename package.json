@@ -1,6 +1,6 @@
 {
   "name": "exact-glass",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Frosted glass for Expo Exact where its own backdrop-filter cannot reach: a `glass-view` that blurs what is beneath a modal sheet on Android (any version), UIKit's materials and iOS 26 glass on iOS, CSS backdrop-filter on the web, and a `Glass` component that falls back to Exact's own blur on Linux, Windows and macOS.",
   "license": "MIT",
   "author": "softwhere.uz <kamuranbek1998@gmail.com> (https://github.com/softwhere-uz)",
