@@ -26,6 +26,9 @@ object LivePlan {
 
     /** Frosted map glass (`surface`): the gap before its next copy of the map after [quiet] unchanged ones: `period` while
      * the map moves, then half a second, then a second (a map standing still under heavy frost needs no faster). */
+    /** While a pan moves the map under still glass: how often the map is sampled to see whether it settled. */
+    const val PAN_SAMPLE_MS = 120L
+
     fun mapGap(period: Long, quiet: Int): Long = when {
         quiet < 3 -> period
         quiet < 20 -> 500L
