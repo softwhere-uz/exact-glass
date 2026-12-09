@@ -80,7 +80,11 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
 
     /** Each window frame: where Exact placed the view last; a new place draws the backdrop at its new offset. */
     private val moved = ViewTreeObserver.OnPreDrawListener {
-        if (blurred != null && placement.read(placed) && (!placedKnown || placed != drawnAt)) invalidate()
+        if (blurred != null && placement.read(placed) && (!placedKnown || placed != drawnAt)) {
+            invalidate()
+            // Frosted map glass that moved (a sheet dragged over the map): copy its new box soon, not on the still clock.
+            if (props.surface && props.live > 0f && !released) { surfaceQuiet = 0; soon() }
+        }
         true
     }
 
@@ -185,6 +189,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     private fun liveStep() {
         if (!isAttachedToWindow || props.live <= 0f || released) return
         if (windowVisibility != VISIBLE) return
+        if (props.surface) { surfaceStep(); return }
         val period = props.live.toLong().coerceAtLeast(8L)
         if (capturing) { scheduleLive(period); return }
         val window = activity(context)?.window
@@ -304,6 +309,80 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     }
     private var surfaceCopied = false
     private val composePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** The next live tick within a frame, whatever tick was planned. */
+    private fun soon() {
+        if (released) return
+        main.removeCallbacks(liveTick); liveScheduled = true
+        main.postDelayed(liveTick, 16L)
+    }
+
+    /**
+     * `surface`: frosted glass over a native map. Only the SurfaceView beneath the glass's box (and its refraction
+     * band) is copied, already downscaled for the blur, so the copy is small and holds none of the window's drawing;
+     * it is blurred here (a few thousand pixels) and drawn under the tint. Copies follow [LivePlan.surfaceGap]: every
+     * 33 ms while the map changes, 250 then 500 ms once it is still, and at once when the glass moves. Away from a
+     * SurfaceView the glass draws its fallback.
+     */
+    private fun surfaceStep() {
+        val period = props.live.toLong().coerceAtLeast(8L)
+        if (capturing) { scheduleLive(period); return }
+        val decor = activity(context)?.window?.peekDecorView()
+        if (decor == null || !placement.read(placed)) { scheduleLive(100L); return }
+        (parent as? View)?.getLocationInWindow(origin)
+        val r = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }.mapRect(r)
+        val m = (props.refraction + 4f) * density
+        val region = android.graphics.Rect((r.left - m).toInt(), (r.top - m).toInt(), (r.right + m).toInt(), (r.bottom + m).toInt())
+        val surface = surfaceUnder(decor, region)
+        if (surface == null) {
+            if (raw != null) { retire(raw); raw = null; blurred = null; invalidate() }
+            scheduleLive(LivePlan.SURFACE_IDLE_MS); return
+        }
+        val (view, part) = surface
+        val f = maxOf(2, Blur.downscale(props.blur * density))
+        val sw = (part.width() / f).coerceAtLeast(1); val sh = (part.height() / f).coerceAtLeast(1)
+        val sb = scratchSurface?.takeIf { it.width == sw && it.height == sh && !it.isRecycled }
+            ?: try { Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888) } catch (e: Throwable) { log("glass-view: no memory for the map copy: $e"); scheduleLive(500L); return }
+                .also { retire(scratchSurface); scratchSurface = it }
+        val at = IntArray(2); view.getLocationInWindow(at)
+        val src = android.graphics.Rect(part).apply { offset(-at[0], -at[1]) }
+        capturing = true
+        surfaceAt = android.os.SystemClock.uptimeMillis()
+        val asked = request(sb) {
+            PixelCopy.request(view, src, sb, { result ->
+                capturing = false
+                if (!settle(sb)) return@request
+                if (result == PixelCopy.SUCCESS && isAttachedToWindow) frost(sb, part, f)
+                if (props.live > 0f && isAttachedToWindow) scheduleLive(LivePlan.surfaceGap(period, surfaceQuiet))
+            }, main)
+        }
+        if (!asked) { capturing = false; scheduleLive(100L) }
+    }
+
+    /** The map's copy [sb] of [part] (window pixels, at 1/[f]) blurred and shown, unless it is the one shown. */
+    private fun frost(sb: Bitmap, part: android.graphics.Rect, f: Int) {
+        var sig = 1125899906842597L
+        val cols = 24; val rows = 8
+        for (j in 0 until rows) for (i in 0 until cols) {
+            sig = 31 * sig + sb.getPixel((sb.width - 1) * i / (cols - 1), (sb.height - 1) * j / (rows - 1))
+        }
+        if (raw != null && sig == signature && copyRect == part) { surfaceQuiet++; return }
+        surfaceQuiet = 0; signature = sig
+        val w = sb.width; val h = sb.height
+        val pixels = IntArray(w * h)
+        sb.getPixels(pixels, 0, w, 0, 0, w, h)
+        Blur.saturate(pixels, props.saturation)
+        Blur.gaussian(pixels, w, h, props.blur * density / f)
+        val out = back?.takeIf { it.width == w && it.height == h && it.isMutable && it !== raw && !it.isRecycled && it !in inFlight }
+            ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(pixels, 0, w, 0, 0, w, h)
+        val shown = raw
+        raw = out; blurred = out; blurredFor = Pair(props.blur, props.saturation)
+        back = shown
+        copyRect.set(part)
+        invalidate()
+    }
 
     private fun compose(win: Bitmap, w: Int, h: Int, region: android.graphics.Rect, f: Int, part: android.graphics.Rect?, surfaceTick: Boolean) {
         val out = back?.takeIf { it.width == win.width && it.height == win.height && it !== raw }
@@ -437,6 +516,8 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         val known = backdrop != null && placement.read(placed)
         canvas.save()
         canvas.clipPath(path)
+        // Map glass: the fallback under the copy, for any part of the glass the map does not reach.
+        if (props.surface && known) { fill.color = props.fallback; canvas.drawRect(0f, 0f, w, h, fill) }
         if (known && backdrop != null) {
             drawnAt.set(placed); placedKnown = true
             // Exact's placement is in its reader's coordinates; the copy is in the window's.

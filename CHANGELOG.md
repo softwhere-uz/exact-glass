@@ -4,6 +4,16 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - unreleased
+
+### Added
+
+- `glass-view` `surface` (with `live`): frosted glass over a native map on Android. Only the map's SurfaceView
+  beneath the glass is copied, already downscaled for the blur, so the copy holds none of the window's drawing (no
+  ghost of the glass's own content) and needs no window readback; it is blurred, saturated and tinted, and kept fresh
+  every 33 ms while the map moves, 250 then 500 ms once it is still, and at once when the glass moves.
+- `MapGlass`: that glass as a component (a box of the tint off Android).
+
 ## [0.3.1] - unreleased
 
 ### Fixed

@@ -48,6 +48,10 @@ data class GlassProps(
      * around it) instead of what is under it, so the copy is never read inside the glass, where it would hold the
      * glass's own drawing (a tab bar's icons). */
     val outside: Boolean = false,
+    /** With `live`: frost only the SurfaceView beneath the glass (a native map), never the window. The copy is the
+     * glass's own box of the map, blurred and tinted, kept fresh on the SurfaceView's clock ([LivePlan.surfaceGap]):
+     * iOS's frosted controls over a map, with no window readback and no copy of the glass's own drawing. */
+    val surface: Boolean = false,
 ) {
     /** The radii of the top-left, top-right, bottom-right and bottom-left corners, in dp. */
     fun radii(): FloatArray {
@@ -97,6 +101,7 @@ data class GlassProps(
                 clear = number("clear", d.clear).coerceIn(0f, 1f),
                 live = number("live", d.live).coerceIn(0f, 10_000f),
                 outside = when (val v = read("outside")) { is Boolean -> v; is Number -> v.toFloat() > 0f; is String -> v.trim() == "true" || v.trim().toFloatOrNull()?.let { it > 0f } == true; else -> false },
+                surface = when (val v = read("surface")) { is Boolean -> v; is Number -> v.toFloat() > 0f; is String -> v.trim() == "true" || v.trim().toFloatOrNull()?.let { it > 0f } == true; else -> false },
             )
         }
     }
