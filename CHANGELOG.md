@@ -8,7 +8,8 @@ All notable changes to this package are recorded here. The format follows
 
 - `MapSheet`: a modal sheet's glass over a native map. On Android it frosts the map's SurfaceView beneath the sheet
   live, like MapGlass, though the sheet sits in its own window (`surface` glass now works in screen coordinates);
-  GlassSheet, which copies the window, saw only the map's hole there and drew its fallback.
+  GlassSheet, which copies the window, saw only the map's hole there and drew its fallback. `inset` (dp) makes it
+  iOS 26's floating medium-detent sheet: a card in from the sides and foot, every corner round.
 
 ### Added
 
