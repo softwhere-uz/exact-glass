@@ -354,7 +354,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
                 capturing = false
                 if (!settle(sb)) return@request
                 if (result == PixelCopy.SUCCESS && isAttachedToWindow) frost(sb, part, f)
-                if (props.live > 0f && isAttachedToWindow) scheduleLive(if (panning) LivePlan.PAN_SAMPLE_MS else LivePlan.mapGap(period, surfaceQuiet))
+                if (props.live > 0f && isAttachedToWindow) scheduleLive(if (panning) LivePlan.panGap(panSamples) else LivePlan.mapGap(period, surfaceQuiet))
             }, main)
         }
         if (!asked) { capturing = false; scheduleLive(100L) }
@@ -364,6 +364,9 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     /** The last map sample's signature, shown or not, and whether the map moved between the last two samples. */
     private var sampled = 0L
     private var panning = false
+    /** Samples in a row that found the map moving: a map that never settles (a pulsing location dot, an animated
+     * layer) is then sampled every [LivePlan.PAN_SLOW_MS], not every [LivePlan.PAN_SAMPLE_MS]. */
+    private var panSamples = 0
 
     private fun frost(sb: Bitmap, part: android.graphics.Rect, f: Int) {
         var sig = 1125899906842597L
@@ -376,8 +379,8 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         // samples in a row match (the pan settled), so a pan costs small readbacks, not a window frame per copy.
         val moving = raw != null && copyRect == part && sig != sampled
         sampled = sig
-        if (moving) { surfaceQuiet = 0; panning = true; return }
-        panning = false
+        if (moving) { surfaceQuiet = 0; panning = true; panSamples++; return }
+        panning = false; panSamples = 0
         surfaceQuiet = 0; signature = sig
         val w = sb.width; val h = sb.height
         val pixels = IntArray(w * h)

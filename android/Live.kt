@@ -28,6 +28,11 @@ object LivePlan {
      * the map moves, then half a second, then a second (a map standing still under heavy frost needs no faster). */
     /** While a pan moves the map under still glass: how often the map is sampled to see whether it settled. */
     const val PAN_SAMPLE_MS = 120L
+    const val PAN_SLOW_MS = 600L
+
+    /** The gap before the next map sample while it keeps moving: [PAN_SAMPLE_MS] for a pan's first second, then
+     * [PAN_SLOW_MS] (a map that never settles, such as a pulsing location dot, costs ~2 readbacks a second). */
+    fun panGap(moving: Int): Long = if (moving < 8) PAN_SAMPLE_MS else PAN_SLOW_MS
 
     fun mapGap(period: Long, quiet: Int): Long = when {
         quiet < 3 -> period

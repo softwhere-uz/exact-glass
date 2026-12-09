@@ -19,7 +19,8 @@ All notable changes to this package are recorded here. The format follows
   every `live` ms while the map moves (MapGlass: 66, so the window redraws at most 15 times a second for it), 500
   then 500 ms, then 1 s once it is still (LivePlan.mapGap), and at once when the glass moves. While a pan
   moves the map under still glass, the frost shown stays and the map is only sampled every 120 ms; it frosts
-  again once the pan settles (no window frame per copy mid-pan).
+  again once the pan settles (no window frame per copy mid-pan); a map that keeps moving (a pulsing location dot)
+  is sampled every 600 ms after the first second (LivePlan.panGap).
 - `MapGlass`: that glass as a component (a box of the tint off Android).
 
 ## [0.3.1] - unreleased
