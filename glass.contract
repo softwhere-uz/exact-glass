@@ -142,7 +142,7 @@ component LiveGlass
 
 // MapGlass: frosted glass over a native map (a map's floating controls, a results sheet over it), on Android: only the
 // map's SurfaceView beneath the glass is copied (never the window, so never the glass's own drawing), blurred by
-// `blur` points, saturated and laid under the `tint`, kept fresh while `live` (every 33 ms while the map moves, 250
+// `blur` points, saturated and laid under the `tint`, kept fresh while `live` (every 66 ms while the map moves, so the window redraws at most 15 times a second for it, 250
 // then 500 ms once it is still, at once when the glass itself moves). Its edge catches the light (`highlight`, 0-1)
 // and bends the map by `refraction` dp on Android 13+. Where no map lies beneath, the `fallback`. Elsewhere a box of
 // the tint with the `rim` (iOS: give the box UIKit's `backgroundMaterial` instead).
@@ -169,7 +169,7 @@ component MapGlass
   view
     if page.platform == "android"
       glass-view position="absolute" inset=0 z-index=-1 blurRadius=blur saturation=1.8 tint=tint fallback=fallback dim=0
-        cornerRadius=radius corners=corners rim=rim refraction=refraction highlight=highlight live=(live ? 33 : 0) surface=1
+        cornerRadius=radius corners=corners rim=rim refraction=refraction highlight=highlight live=(live ? 66 : 0) surface=1
         aria-hidden=true testId=testId
     else
       box position="absolute" inset=0 z-index=-1 background-color=tint border-top-left-radius=topRadius

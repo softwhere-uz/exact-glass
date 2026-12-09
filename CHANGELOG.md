@@ -11,7 +11,8 @@ All notable changes to this package are recorded here. The format follows
 - `glass-view` `surface` (with `live`): frosted glass over a native map on Android. Only the map's SurfaceView
   beneath the glass is copied, already downscaled for the blur, so the copy holds none of the window's drawing (no
   ghost of the glass's own content) and needs no window readback; it is blurred, saturated and tinted, and kept fresh
-  every 33 ms while the map moves, 250 then 500 ms once it is still, and at once when the glass moves.
+  every `live` ms while the map moves (MapGlass: 66, so the window redraws at most 15 times a second for it), 250
+  then 500 ms once it is still, and at once when the glass moves.
 - `MapGlass`: that glass as a component (a box of the tint off Android).
 
 ## [0.3.1] - unreleased
