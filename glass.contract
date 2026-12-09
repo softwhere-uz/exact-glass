@@ -56,6 +56,24 @@ component Glass
 // glass. On the web it is the browser's live backdrop blur filling the sheet; on Linux and Windows
 // Exact's own backdrop-filter; on macOS the solid `fallback`. On iOS it draws nothing: UIKit's sheet
 // has its own material (Liquid Glass on iOS 26).
+// MapSheet: GlassSheet over a native map (a SurfaceView, which no window copy holds). On Android the
+// sheet's glass frosts the map beneath it live, as MapGlass does, though the sheet is in its own window
+// (screen coordinates). Elsewhere it is GlassSheet.
+component MapSheet
+  props
+    tint: string
+    fallback: string
+    rim: string
+    testId: string
+  resource page = exactPage() as shape GlassPage
+  view
+    if page.platform == "android"
+      glass-view position="absolute" top=-48 left=0 right=0 bottom=-120 z-index=-1 blurRadius=24 saturation=1.8 tint=tint
+        fallback=fallback dim=0 cornerRadius=28 corners="top" rim=rim refraction=0 highlight=0.5 live=66 surface=1
+        aria-hidden=true testId=testId
+    else
+      GlassSheet(tint=tint, fallback=fallback, rim=rim, testId=testId)
+
 component GlassSheet
   props
     tint: string

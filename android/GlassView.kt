@@ -237,14 +237,14 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     }
 
     /** The largest visible SurfaceView that reaches into [region] (window pixels), if any. */
-    private fun surfaceUnder(root: View, region: android.graphics.Rect): Pair<android.view.SurfaceView, android.graphics.Rect>? {
+    private fun surfaceUnder(root: View, region: android.graphics.Rect, screen: Boolean = false): Pair<android.view.SurfaceView, android.graphics.Rect>? {
         var best: Pair<android.view.SurfaceView, android.graphics.Rect>? = null
         var bestArea = 0
         val at = IntArray(2)
         fun walk(v: View) {
             if (v.visibility != VISIBLE || v === this) return
             if (v is android.view.SurfaceView && v.width > 0 && v.height > 0) {
-                v.getLocationInWindow(at)
+                if (screen) v.getLocationOnScreen(at) else v.getLocationInWindow(at)
                 val r = android.graphics.Rect(at[0], at[1], at[0] + v.width, at[1] + v.height)
                 if (r.intersect(region) && r.width() * r.height() > bestArea) { bestArea = r.width() * r.height(); best = v to r }
             }
@@ -329,12 +329,12 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         if (capturing) { scheduleLive(period); return }
         val decor = activity(context)?.window?.peekDecorView()
         if (decor == null || !placement.read(placed)) { scheduleLive(100L); return }
-        (parent as? View)?.getLocationInWindow(origin)
+        (parent as? View)?.getLocationOnScreen(origin)
         val r = RectF(0f, 0f, width.toFloat(), height.toFloat())
         Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }.mapRect(r)
         val m = (props.refraction + 4f) * density
         val region = android.graphics.Rect((r.left - m).toInt(), (r.top - m).toInt(), (r.right + m).toInt(), (r.bottom + m).toInt())
-        val surface = surfaceUnder(decor, region)
+        val surface = surfaceUnder(decor, region, screen = true)
         if (surface == null) {
             if (raw != null) { retire(raw); raw = null; blurred = null; invalidate() }
             scheduleLive(LivePlan.SURFACE_IDLE_MS); return
@@ -345,7 +345,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         val sb = scratchSurface?.takeIf { it.width == sw && it.height == sh && !it.isRecycled }
             ?: try { Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888) } catch (e: Throwable) { log("glass-view: no memory for the map copy: $e"); scheduleLive(500L); return }
                 .also { retire(scratchSurface); scratchSurface = it }
-        val at = IntArray(2); view.getLocationInWindow(at)
+        val at = IntArray(2); view.getLocationOnScreen(at)
         val src = android.graphics.Rect(part).apply { offset(-at[0], -at[1]) }
         capturing = true
         surfaceAt = android.os.SystemClock.uptimeMillis()
@@ -531,7 +531,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         if (known && backdrop != null) {
             drawnAt.set(placed); placedKnown = true
             // Exact's placement is in its reader's coordinates; the copy is in the window's.
-            (parent as? View)?.getLocationInWindow(origin)
+            if (props.surface) (parent as? View)?.getLocationOnScreen(origin) else (parent as? View)?.getLocationInWindow(origin)
             val toWindow = Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }
             val lens = liquid
             if (toWindow.invert(inverse) && lens != null && lens.draw(canvas, backdrop, inverse, copyRect, w, h, corners, props, density)) {

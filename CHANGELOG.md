@@ -6,6 +6,10 @@ All notable changes to this package are recorded here. The format follows
 
 ## [0.4.0] - unreleased
 
+- `MapSheet`: a modal sheet's glass over a native map. On Android it frosts the map's SurfaceView beneath the sheet
+  live, like MapGlass, though the sheet sits in its own window (`surface` glass now works in screen coordinates);
+  GlassSheet, which copies the window, saw only the map's hole there and drew its fallback.
+
 ### Added
 
 - `glass-view` `surface` (with `live`): frosted glass over a native map on Android. Only the map's SurfaceView
