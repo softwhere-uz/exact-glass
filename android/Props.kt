@@ -40,8 +40,9 @@ data class GlassProps(
      * inside shows the live page beneath, as a moving lens over content that changes does (Android). */
     val clear: Float = 0f,
     /** Keeps the copy of what is beneath fresh, in ms between copies at most (0: one copy as the view arrives). A
-     * copy is taken after a window frame that changed something, and every few frames while a SurfaceView (a native
-     * map) lies beneath, whose frames the window never hears of. It is redrawn only when the copy changed. */
+     * copy is taken after a window frame that drew, and over a SurfaceView (a native map, whose frames the window never
+     * hears of) where it shows through the window, on its own slower clock ([LivePlan]). It is redrawn only when the
+     * copy changed. */
     val live: Float = 0f,
     /** Android 13+: the rim bends what lies just *outside* the glass into its edge (as a thick pane does with what is
      * around it) instead of what is under it, so the copy is never read inside the glass, where it would hold the

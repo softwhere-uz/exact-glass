@@ -111,9 +111,9 @@ component GlassLens
 // LiveGlass: a pane of clear glass over live content, as iOS 26's Liquid Glass tab bar is (a floating bar, a pill, a
 // held selection), on Android. What is beneath shows through it sharp and live under a light `tint`; its rim bends
 // what lies just outside it into the edge (`refraction` dp wide) and catches a thin line of light (`highlight`, 0-1),
-// from a copy of the rows around it kept fresh while `live` (a copy after any frame that changed the page, and every
-// few frames over a SurfaceView, such as a native map, which the copy reads too). The copy is never read inside the
-// glass, so its own content (a tab bar's icons) never shows in the rim. Pause `live` while the glass itself grows or
+// from a copy of the rows around it kept fresh while `live` (a copy after any frame that changed the page, and copies
+// of a SurfaceView, such as a native map, where it shows through: at most 30 a second while it moves). The copy is
+// never read inside the glass, so its own content (a tab bar's icons) never shows in the rim. Pause `live` while the glass itself grows or
 // moves past its box (a held bar swelling): the last copy stays. Android 13+; before, the tint and `rim` alone.
 // Elsewhere a box of the tint with the `rim` (iOS has its own glass: use UIKit's bar there).
 //
