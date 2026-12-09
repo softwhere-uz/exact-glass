@@ -379,8 +379,13 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         // samples in a row match (the pan settled), so a pan costs small readbacks, not a window frame per copy.
         val moving = raw != null && copyRect == part && sig != sampled
         sampled = sig
-        if (moving) { surfaceQuiet = 0; panning = true; panSamples++; return }
-        panning = false; panSamples = 0
+        if (moving) {
+            panSamples++
+            // A pan's first second: hold the frost shown. A map that keeps moving past it (a pulsing location dot, a
+            // pan held for long) is frosted on each slow sample, so the glass never stays stale.
+            if (panSamples < 8) { surfaceQuiet = 0; panning = true; return }
+        } else panSamples = 0
+        panning = panSamples >= 8
         surfaceQuiet = 0; signature = sig
         val w = sb.width; val h = sb.height
         val pixels = IntArray(w * h)
