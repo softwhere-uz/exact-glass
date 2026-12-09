@@ -24,6 +24,14 @@ object LivePlan {
         else -> SURFACE_IDLE_MS
     }
 
+    /** Frosted map glass (`surface`): the gap before its next copy of the map after [quiet] unchanged ones: `period` while
+     * the map moves, then half a second, then a second (a map standing still under heavy frost needs no faster). */
+    fun mapGap(period: Long, quiet: Int): Long = when {
+        quiet < 3 -> period
+        quiet < 20 -> 500L
+        else -> 1000L
+    }
+
     /** The window band is copied again when the window drew since, the band moved, or there is no copy yet. */
     fun copyWindow(windowDrew: Boolean, haveCopy: Boolean, bandMoved: Boolean): Boolean = windowDrew || !haveCopy || bandMoved
 

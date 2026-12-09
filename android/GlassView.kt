@@ -354,7 +354,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
                 capturing = false
                 if (!settle(sb)) return@request
                 if (result == PixelCopy.SUCCESS && isAttachedToWindow) frost(sb, part, f)
-                if (props.live > 0f && isAttachedToWindow) scheduleLive(LivePlan.surfaceGap(period, surfaceQuiet))
+                if (props.live > 0f && isAttachedToWindow) scheduleLive(LivePlan.mapGap(period, surfaceQuiet))
             }, main)
         }
         if (!asked) { capturing = false; scheduleLive(100L) }
