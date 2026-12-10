@@ -52,6 +52,16 @@ data class GlassProps(
      * glass's own box of the map, blurred and tinted, kept fresh on the SurfaceView's clock ([LivePlan.surfaceGap]):
      * iOS's frosted controls over a map, with no window readback and no copy of the glass's own drawing. */
     val surface: Boolean = false,
+    /** A floating sheet card (iOS 26's medium sheet): the glass drawn this many dp in from the view's sides while
+     * the sheet rests low, opening out to the view's full width as the sheet is raised to the screen's top
+     * ([Card.open]). 0: the glass fills the view. */
+    val card: Float = 0f,
+    /** With `card`: how far above the view's foot the card's foot rests, in dp (the view reaches below the sheet so
+     * that, opened, the glass runs to the screen's foot). It opens out to 0 with the card. */
+    val cardFoot: Float = 0f,
+    /** With `card`: the tint once the card has opened to the screen's top (iOS's sheet turns from clear glass at
+     * its medium detent to a denser ground at its large one). Absent: `tint` throughout. */
+    val tintOpen: Int? = null,
 ) {
     /** The radii of the top-left, top-right, bottom-right and bottom-left corners, in dp. */
     fun radii(): FloatArray {
@@ -102,8 +112,39 @@ data class GlassProps(
                 live = number("live", d.live).coerceIn(0f, 10_000f),
                 outside = when (val v = read("outside")) { is Boolean -> v; is Number -> v.toFloat() > 0f; is String -> v.trim() == "true" || v.trim().toFloatOrNull()?.let { it > 0f } == true; else -> false },
                 surface = when (val v = read("surface")) { is Boolean -> v; is Number -> v.toFloat() > 0f; is String -> v.trim() == "true" || v.trim().toFloatOrNull()?.let { it > 0f } == true; else -> false },
+                card = number("card", d.card).coerceIn(0f, 64f),
+                cardFoot = number("cardFoot", d.cardFoot).coerceIn(0f, 400f),
+                tintOpen = Colors.parse(text("tintOpen")),
             )
         }
+    }
+}
+
+/**
+ * A floating sheet card that opens out as its sheet is raised: iOS 26 draws a sheet at its medium detent as a card in
+ * from the screen's sides and foot, and at its large detent edge to edge, the margins following the sheet between.
+ * Android's sheet says nothing of its detents to a view in it, so the card follows where the sheet's top is on screen.
+ */
+object Card {
+    /** Where the opening starts, as a share of the screen below the status bar: just above a `medium` detent (half
+     * of it, less the gesture bar's room), so a sheet resting there is a whole card. */
+    const val START = 0.42f
+
+    /** How far open the card is, 0-1, with the sheet's top at [top] on a screen [height] tall whose status bar ends
+     * at [statusBottom] (pixels): 0 from [START] down, 1 at the status bar (the large detent), linear between, so the
+     * margins and the tint follow the finger. */
+    fun open(top: Float, statusBottom: Float, height: Float): Float {
+        val start = statusBottom + (height - statusBottom) * START
+        if (start <= statusBottom) return 1f
+        return ((start - top) / (start - statusBottom)).coerceIn(0f, 1f)
+    }
+
+    /** [a] to [b] by [t], channel by channel. */
+    fun mix(a: Int, b: Int, t: Float): Int {
+        if (t <= 0f) return a
+        if (t >= 1f) return b
+        fun ch(s: Int) = ((((a ushr s) and 0xFF) * (1f - t) + ((b ushr s) and 0xFF) * t) + 0.5f).toInt()
+        return (ch(24) shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 }
 

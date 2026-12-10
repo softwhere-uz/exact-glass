@@ -80,7 +80,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
 
     /** Each window frame: where Exact placed the view last; a new place draws the backdrop at its new offset. */
     private val moved = ViewTreeObserver.OnPreDrawListener {
-        if (blurred != null && placement.read(placed) && (!placedKnown || placed != drawnAt)) {
+        if ((blurred != null || props.card > 0f) && placement.read(placed) && (!placedKnown || placed != drawnAt)) {
             invalidate()
             // Frosted map glass that moved (a sheet dragged over the map): copy its new box soon, not on the still clock.
             if (props.surface && props.live > 0f && !released) { surfaceQuiet = 0; soon() }
@@ -522,9 +522,35 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         blurredFor = want
     }
 
+    /** How far a `card` glass has opened out (0-1, [Card.open]), from where Exact drew it this frame. */
+    private fun cardOpen(): Float {
+        if (props.card <= 0f || !placement.read(placed)) return 0f
+        (parent as? View)?.getLocationOnScreen(origin)
+        val top = FloatArray(2).also { Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }.mapPoints(it) }[1]
+        val root = rootView ?: return 0f
+        val status = if (android.os.Build.VERSION.SDK_INT >= 30)
+            root.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0
+        else @Suppress("DEPRECATION") (root.rootWindowInsets?.systemWindowInsetTop ?: 0)
+        return Card.open(top, status.toFloat(), root.height.toFloat())
+    }
+
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
+        val vw = width.toFloat(); val vh = height.toFloat()
+        if (vw <= 0f || vh <= 0f) return
+        // A floating card: in from the sides and the foot at rest, opening out with the sheet (props.card).
+        val open = cardOpen()
+        val side = props.card * (1f - open) * density
+        val foot = (props.cardFoot + props.card) * (1f - open) * density
+        val w = (vw - 2f * side).coerceAtLeast(1f); val h = (vh - foot).coerceAtLeast(1f)
+        val look = if (props.card > 0f && props.tintOpen != null) props.copy(tint = Card.mix(props.tint, props.tintOpen!!, open)) else props
+        canvas.save()
+        canvas.translate(side, 0f)
+        drawGlass(canvas, w, h, side, look)
+        canvas.restore()
+    }
+
+    /** The glass in (0, 0, [w], [h]) of a canvas moved [shift] px right of the view's own origin. */
+    private fun drawGlass(canvas: Canvas, w: Float, h: Float, shift: Float, props: GlassProps) {
         val radii = props.radii()
         path.rewind()
         rect.set(0f, 0f, w, h)
@@ -540,7 +566,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
             drawnAt.set(placed); placedKnown = true
             // Exact's placement is in its reader's coordinates; the copy is in the window's.
             if (props.surface) (parent as? View)?.getLocationOnScreen(origin) else (parent as? View)?.getLocationInWindow(origin)
-            val toWindow = Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }
+            val toWindow = Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()); preTranslate(shift, 0f) }
             val lens = liquid
             if (toWindow.invert(inverse) && lens != null && lens.draw(canvas, backdrop, inverse, copyRect, w, h, corners, props, density)) {
                 // Android 13+: the lens and the light at the edge, in one AGSL pass (Liquid.kt).

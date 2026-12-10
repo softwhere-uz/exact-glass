@@ -1,5 +1,6 @@
 // The Android half's pure logic: props, colours, the blur's boxes, the blur and the saturation. Run by test/kotlin.sh.
 import uz.softwhere.exactglass.Blur
+import uz.softwhere.exactglass.Card
 import uz.softwhere.exactglass.Colors
 import uz.softwhere.exactglass.GlassProps
 import uz.softwhere.exactglass.LivePlan
@@ -52,6 +53,13 @@ fun main() {
     check("corners top", p.radii().toList() == listOf(28f, 28f, 0f, 0f)) { p.radii().toList() }
     check("corners bottom", GlassProps(cornerRadius = 8f, corners = "bottom").radii().toList() == listOf(0f, 0f, 8f, 8f))
     check("unknown corners are all", GlassProps.from(mapOf("corners" to "left", "cornerRadius" to 4)::get).radii().toList() == listOf(4f, 4f, 4f, 4f))
+    // A floating sheet card opens out as its sheet rises (iOS 26's medium card to its edge-to-edge large sheet).
+    check("a card at the medium detent is whole", Card.open(top = 930f, statusBottom = 63f, height = 1920f) == 0f) { Card.open(930f, 63f, 1920f) }
+    check("a card at the screen's top is open", Card.open(top = 63f, statusBottom = 63f, height = 1920f) == 1f)
+    check("a card between follows the sheet", Card.open(top = 63f + 1857f * 0.21f, statusBottom = 63f, height = 1920f).let { abs(it - 0.5f) < 0.01f }) { Card.open(63f + 1857f * 0.21f, 63f, 1920f) }
+    check("a card dragged above the top stays open", Card.open(top = 0f, statusBottom = 63f, height = 1920f) == 1f)
+    check("the tint mixes channel by channel", Card.mix(0x80FFFFFF.toInt(), 0xFF000000.toInt(), 0.5f) == 0xC0808080.toInt()) { hex(Card.mix(0x80FFFFFF.toInt(), 0xFF000000.toInt(), 0.5f)) }
+    check("card props", GlassProps.from(mapOf("card" to "8", "cardFoot" to 120, "tintOpen" to "#F9FAFCC7")::get).let { it.card == 8f && it.cardFoot == 120f && it.tintOpen == 0xC7F9FAFC.toInt() } && GlassProps().card == 0f && GlassProps().tintOpen == null)
     check("a lens: magnify and clear", GlassProps.from(mapOf("magnify" to "1.2", "clear" to 1)::get).let { it.magnify == 1.2f && it.clear == 1f })
     check("lens ranges are clamped and default flat", GlassProps.from(mapOf("magnify" to 0.5, "clear" to 7)::get).let { it.magnify == 1f && it.clear == 1f } && GlassProps().magnify == 1f && GlassProps().clear == 0f)
     check("ranges are clamped", GlassProps.from(mapOf("blurRadius" to -5, "dim" to 3, "saturation" to "NaN")::get).let { it.blur == 0f && it.dim == 1f && it.saturation == 1.8f })

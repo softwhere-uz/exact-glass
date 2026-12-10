@@ -66,14 +66,19 @@ component MapSheet
     rim: string
     // 0: a sheet across the screen, attached to its foot (corners top). Above 0: iOS 26's floating sheet at its
     // medium detent, a card `inset` dp in from the sides and the foot, every corner round (the sheet's
-    // content keeps the same inset).
+    // content keeps the same inset). Raised toward the large detent the card opens out to the screen's edges and
+    // foot as iOS's does, following the finger (Android: the glass reads where the sheet is each frame).
     inset: number
+    // With `inset`: the tint once the sheet is at the screen's top (iOS's large detent is denser than its clear
+    // medium card); "" keeps `tint`.
+    tintOpen: string
     testId: string
   resource page = exactPage() as shape GlassPage
   view
     if page.platform == "android"
-      glass-view position="absolute" top=-48 left=inset right=inset bottom=(inset > 0 ? inset : -120) z-index=-1 blurRadius=24
+      glass-view position="absolute" top=-48 left=0 right=0 bottom=-120 z-index=-1 blurRadius=24
         saturation=1.8 tint=tint fallback=fallback dim=0 cornerRadius=(inset > 0 ? 32 : 28) corners=(inset > 0 ? "all" : "top")
+        card=inset cardFoot=(inset > 0 ? 120 : 0) tintOpen=(inset > 0 ? tintOpen : "")
         rim=rim refraction=0 highlight=0.5 live=66 surface=1 aria-hidden=true testId=testId
     else
       GlassSheet(tint=tint, fallback=fallback, rim=rim, testId=testId)

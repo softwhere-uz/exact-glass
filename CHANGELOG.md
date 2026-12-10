@@ -4,6 +4,18 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - unreleased
+
+- `MapSheet` `inset` opens out like iOS 26's sheet: raised from its medium detent toward the large one, the
+  floating card's side and foot margins follow the sheet's top to the screen's edges (no jump at the detent), and
+  the new `tintOpen` is mixed in on the way (iOS's large detent is denser than its clear medium card).
+
+### Added
+
+- `glass-view` `card`, `cardFoot`, `tintOpen` (Android): the glass drawn as a card `card` dp in from the view's sides
+  and `cardFoot` + `card` dp above its foot while its sheet rests low, opening out to the whole view as the sheet's top
+  nears the status bar (Card.open: from 42 % of the screen below the status bar up), the tint mixed toward `tintOpen`.
+
 ## [0.4.0] - unreleased
 
 - `MapSheet`: a modal sheet's glass over a native map. On Android it frosts the map's SurfaceView beneath the sheet
