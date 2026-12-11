@@ -78,9 +78,20 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     private var liquidPass: Liquid? = null
     private var liquidFailed = false
 
+    /** Where [moved] last saw the view placed. Kept apart from what onDraw drew: a view placed but not drawn (in a
+     * closed dialog) or drawing its fallback never sets [placedKnown], and comparing against that asked for a frame
+     * on every frame, so the window never went idle. */
+    private val seenAt = Matrix()
+    private var seenKnown = false
+
     /** Each window frame: where Exact placed the view last; a new place draws the backdrop at its new offset. */
     private val moved = ViewTreeObserver.OnPreDrawListener {
-        if (blurred != null && placement.read(placed) && (!placedKnown || placed != drawnAt)) invalidate()
+        if ((blurred != null || props.card > 0f) && placement.read(placed) && (!seenKnown || placed != seenAt)) {
+            seenAt.set(placed); seenKnown = true
+            invalidate()
+            // Frosted map glass that moved (a sheet dragged over the map): copy its new box soon, not on the still clock.
+            if (props.surface && props.live > 0f && !released) { surfaceQuiet = 0; soon() }
+        }
         true
     }
 
@@ -185,6 +196,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     private fun liveStep() {
         if (!isAttachedToWindow || props.live <= 0f || released) return
         if (windowVisibility != VISIBLE) return
+        if (props.surface) { surfaceStep(); return }
         val period = props.live.toLong().coerceAtLeast(8L)
         if (capturing) { scheduleLive(period); return }
         val window = activity(context)?.window
@@ -232,14 +244,14 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     }
 
     /** The largest visible SurfaceView that reaches into [region] (window pixels), if any. */
-    private fun surfaceUnder(root: View, region: android.graphics.Rect): Pair<android.view.SurfaceView, android.graphics.Rect>? {
+    private fun surfaceUnder(root: View, region: android.graphics.Rect, screen: Boolean = false): Pair<android.view.SurfaceView, android.graphics.Rect>? {
         var best: Pair<android.view.SurfaceView, android.graphics.Rect>? = null
         var bestArea = 0
         val at = IntArray(2)
         fun walk(v: View) {
             if (v.visibility != VISIBLE || v === this) return
             if (v is android.view.SurfaceView && v.width > 0 && v.height > 0) {
-                v.getLocationInWindow(at)
+                if (screen) v.getLocationOnScreen(at) else v.getLocationInWindow(at)
                 val r = android.graphics.Rect(at[0], at[1], at[0] + v.width, at[1] + v.height)
                 if (r.intersect(region) && r.width() * r.height() > bestArea) { bestArea = r.width() * r.height(); best = v to r }
             }
@@ -304,6 +316,98 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     }
     private var surfaceCopied = false
     private val composePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** The next live tick within a frame, whatever tick was planned. */
+    private fun soon() {
+        if (released) return
+        main.removeCallbacks(liveTick); liveScheduled = true
+        main.postDelayed(liveTick, 16L)
+    }
+
+    /**
+     * `surface`: frosted glass over a native map. Only the SurfaceView beneath the glass's box (and its refraction
+     * band) is copied, already downscaled for the blur, so the copy is small and holds none of the window's drawing;
+     * it is blurred here (a few thousand pixels) and drawn under the tint. Copies follow [LivePlan.surfaceGap]: every
+     * 33 ms while the map changes, 250 then 500 ms once it is still, and at once when the glass moves. Away from a
+     * SurfaceView the glass draws its fallback.
+     */
+    private fun surfaceStep() {
+        val period = props.live.toLong().coerceAtLeast(8L)
+        if (capturing) { scheduleLive(period); return }
+        val decor = activity(context)?.window?.peekDecorView()
+        if (decor == null || !placement.read(placed)) { scheduleLive(100L); return }
+        (parent as? View)?.getLocationOnScreen(origin)
+        val r = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }.mapRect(r)
+        val m = (props.refraction + 4f) * density
+        val region = android.graphics.Rect((r.left - m).toInt(), (r.top - m).toInt(), (r.right + m).toInt(), (r.bottom + m).toInt())
+        val surface = surfaceUnder(decor, region, screen = true)
+        if (surface == null) {
+            if (raw != null) { retire(raw); raw = null; blurred = null; invalidate() }
+            scheduleLive(LivePlan.SURFACE_IDLE_MS); return
+        }
+        val (view, part) = surface
+        val f = maxOf(2, Blur.downscale(props.blur * density))
+        val sw = (part.width() / f).coerceAtLeast(1); val sh = (part.height() / f).coerceAtLeast(1)
+        val sb = scratchSurface?.takeIf { it.width == sw && it.height == sh && !it.isRecycled }
+            ?: try { Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888) } catch (e: Throwable) { log("glass-view: no memory for the map copy: $e"); scheduleLive(500L); return }
+                .also { retire(scratchSurface); scratchSurface = it }
+        val at = IntArray(2); view.getLocationOnScreen(at)
+        val src = android.graphics.Rect(part).apply { offset(-at[0], -at[1]) }
+        capturing = true
+        surfaceAt = android.os.SystemClock.uptimeMillis()
+        val asked = request(sb) {
+            PixelCopy.request(view, src, sb, { result ->
+                capturing = false
+                if (!settle(sb)) return@request
+                if (result == PixelCopy.SUCCESS && isAttachedToWindow) frost(sb, part, f)
+                if (props.live > 0f && isAttachedToWindow) scheduleLive(if (panning) LivePlan.panGap(panSamples) else LivePlan.mapGap(period, surfaceQuiet))
+            }, main)
+        }
+        if (!asked) { capturing = false; scheduleLive(100L) }
+    }
+
+    /** The map's copy [sb] of [part] (window pixels, at 1/[f]) blurred and shown, unless it is the one shown. */
+    /** The last map sample's signature, shown or not, and whether the map moved between the last two samples. */
+    private var sampled = 0L
+    private var panning = false
+    /** Samples in a row that found the map moving: a map that never settles (a pulsing location dot, an animated
+     * layer) is then sampled every [LivePlan.PAN_SLOW_MS], not every [LivePlan.PAN_SAMPLE_MS]. */
+    private var panSamples = 0
+
+    private fun frost(sb: Bitmap, part: android.graphics.Rect, f: Int) {
+        var sig = 1125899906842597L
+        val cols = 24; val rows = 8
+        for (j in 0 until rows) for (i in 0 until cols) {
+            sig = 31 * sig + sb.getPixel((sb.width - 1) * i / (cols - 1), (sb.height - 1) * j / (rows - 1))
+        }
+        if (raw != null && sig == signature && copyRect == part) { surfaceQuiet++; sampled = sig; return }
+        // The map is moving under a glass that stays put (a pan): keep the frost shown and redraw nothing until two
+        // samples in a row match (the pan settled), so a pan costs small readbacks, not a window frame per copy.
+        val moving = raw != null && copyRect == part && sig != sampled
+        sampled = sig
+        if (moving) {
+            panSamples++
+            // A pan's first second: hold the frost shown. A map that keeps moving past it (a pulsing location dot, a
+            // pan held for long) is frosted on each slow sample, so the glass never stays stale.
+            if (panSamples < 8) { surfaceQuiet = 0; panning = true; return }
+        } else panSamples = 0
+        panning = panSamples >= 8
+        surfaceQuiet = 0; signature = sig
+        val w = sb.width; val h = sb.height
+        val pixels = IntArray(w * h)
+        sb.getPixels(pixels, 0, w, 0, 0, w, h)
+        Blur.saturate(pixels, props.saturation)
+        Blur.gaussian(pixels, w, h, props.blur * density / f)
+        val out = back?.takeIf { it.width == w && it.height == h && it.isMutable && it !== raw && !it.isRecycled && it !in inFlight }
+            ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(pixels, 0, w, 0, 0, w, h)
+        val shown = raw
+        raw = out; blurred = out; blurredFor = Pair(props.blur, props.saturation)
+        back = shown
+        copyRect.set(part)
+        invalidate()
+    }
 
     private fun compose(win: Bitmap, w: Int, h: Int, region: android.graphics.Rect, f: Int, part: android.graphics.Rect?, surfaceTick: Boolean) {
         val out = back?.takeIf { it.width == win.width && it.height == win.height && it !== raw }
@@ -425,9 +529,35 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         blurredFor = want
     }
 
+    /** How far a `card` glass has opened out (0-1, [Card.open]), from where Exact drew it this frame. */
+    private fun cardOpen(): Float {
+        if (props.card <= 0f || !placement.read(placed)) return 0f
+        (parent as? View)?.getLocationOnScreen(origin)
+        val top = FloatArray(2).also { Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }.mapPoints(it) }[1]
+        val root = rootView ?: return 0f
+        val status = if (android.os.Build.VERSION.SDK_INT >= 30)
+            root.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0
+        else @Suppress("DEPRECATION") (root.rootWindowInsets?.systemWindowInsetTop ?: 0)
+        return Card.open(top, status.toFloat(), root.height.toFloat())
+    }
+
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
+        val vw = width.toFloat(); val vh = height.toFloat()
+        if (vw <= 0f || vh <= 0f) return
+        // A floating card: in from the sides and the foot at rest, opening out with the sheet (props.card).
+        val open = cardOpen()
+        val side = props.card * (1f - open) * density
+        val foot = (props.cardFoot + props.card) * (1f - open) * density
+        val w = (vw - 2f * side).coerceAtLeast(1f); val h = (vh - foot).coerceAtLeast(1f)
+        val look = if (props.card > 0f && props.tintOpen != null) props.copy(tint = Card.mix(props.tint, props.tintOpen!!, open)) else props
+        canvas.save()
+        canvas.translate(side, 0f)
+        drawGlass(canvas, w, h, side, look)
+        canvas.restore()
+    }
+
+    /** The glass in (0, 0, [w], [h]) of a canvas moved [shift] px right of the view's own origin. */
+    private fun drawGlass(canvas: Canvas, w: Float, h: Float, shift: Float, props: GlassProps) {
         val radii = props.radii()
         path.rewind()
         rect.set(0f, 0f, w, h)
@@ -437,11 +567,13 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         val known = backdrop != null && placement.read(placed)
         canvas.save()
         canvas.clipPath(path)
+        // Map glass: the fallback under the copy, for any part of the glass the map does not reach.
+        if (props.surface && known) { fill.color = props.fallback; canvas.drawRect(0f, 0f, w, h, fill) }
         if (known && backdrop != null) {
             drawnAt.set(placed); placedKnown = true
             // Exact's placement is in its reader's coordinates; the copy is in the window's.
-            (parent as? View)?.getLocationInWindow(origin)
-            val toWindow = Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()) }
+            if (props.surface) (parent as? View)?.getLocationOnScreen(origin) else (parent as? View)?.getLocationInWindow(origin)
+            val toWindow = Matrix(placed).apply { postTranslate(origin[0].toFloat(), origin[1].toFloat()); preTranslate(shift, 0f) }
             val lens = liquid
             if (toWindow.invert(inverse) && lens != null && lens.draw(canvas, backdrop, inverse, copyRect, w, h, corners, props, density)) {
                 // Android 13+: the lens and the light at the edge, in one AGSL pass (Liquid.kt).

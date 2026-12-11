@@ -1,7 +1,7 @@
 {
   "kind": "interface",
   "name": "exact-glass",
-  "version": "0.3.1",
+  "version": "0.4.1",
   "substitute": "implementation",
   "shapes": {},
   "views": {
@@ -23,7 +23,11 @@
         "magnify": "option<number>",
         "clear": "option<number>",
         "live": "option<number>",
-        "outside": "option<number>"
+        "outside": "option<number>",
+        "surface": "option<number>",
+        "card": "option<number>",
+        "cardFoot": "option<number>",
+        "tintOpen": "option<string>"
       },
       "events": []
     }

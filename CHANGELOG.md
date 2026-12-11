@@ -4,6 +4,43 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - unreleased
+
+- `MapSheet` `inset` opens out like iOS 26's sheet: raised from its medium detent toward the large one, the
+  floating card's side and foot margins follow the sheet's top to the screen's edges (no jump at the detent), and
+  the new `tintOpen` is mixed in on the way (iOS's large detent is denser than its clear medium card).
+
+### Added
+
+- `glass-view` `card`, `cardFoot`, `tintOpen` (Android): the glass drawn as a card `card` dp in from the view's sides
+  and `cardFoot` + `card` dp above its foot while its sheet rests low, opening out to the whole view as the sheet's top
+  nears the status bar (Card.open: from 42 % of the screen below the status bar up), the tint mixed toward `tintOpen`.
+
+### Fixed
+
+- Android: a glass placed but not drawn (in a closed dialog), or drawing its fallback, asked for a new frame on every
+  frame, so the window never went idle (seen as taps a test drive made right after it not landing). A frame is now
+  asked for only when the glass moves.
+
+## [0.4.0] - unreleased
+
+- `MapSheet`: a modal sheet's glass over a native map. On Android it frosts the map's SurfaceView beneath the sheet
+  live, like MapGlass, though the sheet sits in its own window (`surface` glass now works in screen coordinates);
+  GlassSheet, which copies the window, saw only the map's hole there and drew its fallback. `inset` (dp) makes it
+  iOS 26's floating medium-detent sheet: a card in from the sides and foot, every corner round.
+
+### Added
+
+- `glass-view` `surface` (with `live`): frosted glass over a native map on Android. Only the map's SurfaceView
+  beneath the glass is copied, already downscaled for the blur, so the copy holds none of the window's drawing (no
+  ghost of the glass's own content) and needs no window readback; it is blurred, saturated and tinted, and kept fresh
+  every `live` ms while the map moves (MapGlass: 66, so the window redraws at most 15 times a second for it), 500
+  then 500 ms, then 1 s once it is still (LivePlan.mapGap), and at once when the glass moves. While a pan
+  moves the map under still glass, the frost shown stays and the map is only sampled every 120 ms; it frosts
+  again once the pan settles (no window frame per copy mid-pan); a map that keeps moving (a pulsing location dot)
+  is sampled and frosted every 600 ms after the first second (LivePlan.panGap), so the glass never stays stale.
+- `MapGlass`: that glass as a component (a box of the tint off Android).
+
 ## [0.3.1] - unreleased
 
 ### Fixed

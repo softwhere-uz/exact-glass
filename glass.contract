@@ -56,6 +56,33 @@ component Glass
 // glass. On the web it is the browser's live backdrop blur filling the sheet; on Linux and Windows
 // Exact's own backdrop-filter; on macOS the solid `fallback`. On iOS it draws nothing: UIKit's sheet
 // has its own material (Liquid Glass on iOS 26).
+// MapSheet: GlassSheet over a native map (a SurfaceView, which no window copy holds). On Android the
+// sheet's glass frosts the map beneath it live, as MapGlass does, though the sheet is in its own window
+// (screen coordinates). Elsewhere it is GlassSheet.
+component MapSheet
+  props
+    tint: string
+    fallback: string
+    rim: string
+    // 0: a sheet across the screen, attached to its foot (corners top). Above 0: iOS 26's floating sheet at its
+    // medium detent, a card `inset` dp in from the sides and the foot, every corner round (the sheet's
+    // content keeps the same inset). Raised toward the large detent the card opens out to the screen's edges and
+    // foot as iOS's does, following the finger (Android: the glass reads where the sheet is each frame).
+    inset: number
+    // With `inset`: the tint once the sheet is at the screen's top (iOS's large detent is denser than its clear
+    // medium card); "" keeps `tint`.
+    tintOpen: string
+    testId: string
+  resource page = exactPage() as shape GlassPage
+  view
+    if page.platform == "android"
+      glass-view position="absolute" top=-48 left=0 right=0 bottom=-120 z-index=-1 blurRadius=24
+        saturation=1.8 tint=tint fallback=fallback dim=0 cornerRadius=(inset > 0 ? 32 : 28) corners=(inset > 0 ? "all" : "top")
+        card=inset cardFoot=(inset > 0 ? 120 : 0) tintOpen=(inset > 0 ? tintOpen : "")
+        rim=rim refraction=0 highlight=0.5 live=66 surface=1 aria-hidden=true testId=testId
+    else
+      GlassSheet(tint=tint, fallback=fallback, rim=rim, testId=testId)
+
 component GlassSheet
   props
     tint: string
@@ -139,3 +166,40 @@ component LiveGlass
     else
       box position="absolute" inset=0 z-index=-1 background-color=tint border-radius=radius border-width=(rim != "" ? 1 : 0)
         border-style="solid" border-color=(rim != "" ? rim : "transparent") aria-hidden=true testId=testId
+
+// MapGlass: frosted glass over a native map (a map's floating controls, a results sheet over it), on Android: only the
+// map's SurfaceView beneath the glass is copied (never the window, so never the glass's own drawing), blurred by
+// `blur` points, saturated and laid under the `tint`, kept fresh while `live` (every 66 ms while the map moves, so the window redraws at most 15 times a second for it, 250
+// then 500 ms once it is still, at once when the glass itself moves). Its edge catches the light (`highlight`, 0-1)
+// and bends the map by `refraction` dp on Android 13+. Where no map lies beneath, the `fallback`. Elsewhere a box of
+// the tint with the `rim` (iOS: give the box UIKit's `backgroundMaterial` instead).
+//
+//   column position="relative" border-radius=22 overflow="hidden"
+//     MapGlass(blur=20, tint="rgba(255,255,255,0.55)", fallback="#F4F4F6", radius=22, corners="all", rim="rgba(255,255,255,0.6)",
+//       refraction=0, highlight=0.6, live=true, testId="controls-glass")
+//     … the controls …
+component MapGlass
+  props
+    blur: number
+    tint: string
+    fallback: string
+    radius: number
+    corners: string
+    rim: string
+    refraction: number
+    highlight: number
+    live: bool
+    testId: string
+  resource page = exactPage() as shape GlassPage
+  derive topRadius = (corners == "bottom" ? 0 : radius)
+  derive bottomRadius = (corners == "top" ? 0 : radius)
+  view
+    if page.platform == "android"
+      glass-view position="absolute" inset=0 z-index=-1 blurRadius=blur saturation=1.8 tint=tint fallback=fallback dim=0
+        cornerRadius=radius corners=corners rim=rim refraction=refraction highlight=highlight live=(live ? 66 : 0) surface=1
+        aria-hidden=true testId=testId
+    else
+      box position="absolute" inset=0 z-index=-1 background-color=tint border-top-left-radius=topRadius
+        border-top-right-radius=topRadius border-bottom-left-radius=bottomRadius border-bottom-right-radius=bottomRadius
+        border-width=(rim != "" ? 1 : 0) border-style="solid" border-color=(rim != "" ? rim : "transparent") aria-hidden=true
+        testId=testId
