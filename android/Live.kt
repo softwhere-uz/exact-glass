@@ -6,7 +6,13 @@
 // system calls the app not responding. So the glass copies only what can have changed:
 // - the window, after a window frame that drew (Exact's canvas, a sheet, a list), at most every `live` ms;
 // - a SurfaceView only where it shows through the window's copy (the window holds a hole there; under an opaque
-//   sheet it is hidden and costs nothing), at most every [SURFACE_MS] ms while it changes, slower once it is still.
+//   sheet it is hidden and costs nothing), at most every [SURFACE_MS] ms while it changes, slower once it is still;
+// - nothing at all once the SurfaceView has stood still for a few seconds, or nothing woke the glass for
+//   [LIVE_PARK_MS] (the glass parks): a native map's frames reach no listener, so the glass wakes on what moves a map,
+//   a touch in the window (a pan, a pinch, a tap on Locate), the glass moving or new props; a window frame that drew
+//   takes one copy without waking the clock (the glass's own redraw draws the window too).
+//   A map left alone costs no copies however long it is shown, even one that never quite settles (a location dot
+//   that pulses, which under the frost is a faint shimmer, cost two copies a second).
 // Nothing here touches android.*, so test/kotlin checks it on a plain JVM.
 package uz.softwhere.exactglass
 
@@ -39,6 +45,32 @@ object LivePlan {
         quiet < 20 -> 500L
         else -> 1000L
     }
+
+    /** Unchanged copies in a row after which the glass over a SurfaceView parks (no copies until [wakes]): window glass
+     * after 3 at 33 ms then 17 at 250 ms (~4.4 s still), frosted map glass after 3 at `period` then 9 at 500 ms
+     * (~4.7 s still). */
+    const val SURFACE_PARK = 20
+    const val MAP_PARK = 12
+
+    /** Nothing woke the glass for this long (no touch, move or props): it parks even if the map beneath
+     * still changes. A fling or a camera animation after a touch ends well inside it. */
+    const val LIVE_PARK_MS = 5000L
+
+    /** Whether glass whose last [quiet] copies of the SurfaceView changed nothing ([park]: [SURFACE_PARK] or
+     * [MAP_PARK]), or that nothing woke for [sinceWake] ms, has parked. */
+    fun parked(quiet: Int, park: Int, sinceWake: Long = 0L): Boolean = quiet >= park || sinceWake >= LIVE_PARK_MS
+
+    /** Whether a pointer event in the window wakes parked glass: a finger going down or moving (a pan, a pinch, a fling
+     * starts), never its lifting or a hover, which move no map. [action] is `MotionEvent.getActionMasked()`. */
+    fun wakes(action: Int): Boolean = action == ACTION_DOWN || action == ACTION_MOVE || action == ACTION_POINTER_DOWN
+
+    // MotionEvent's action codes (android.view.MotionEvent), so the plan stays testable on a plain JVM.
+    const val ACTION_DOWN = 0
+    const val ACTION_UP = 1
+    const val ACTION_MOVE = 2
+    const val ACTION_CANCEL = 3
+    const val ACTION_POINTER_DOWN = 5
+    const val ACTION_HOVER_MOVE = 7
 
     /** The window band is copied again when the window drew since, the band moved, or there is no copy yet. */
     fun copyWindow(windowDrew: Boolean, haveCopy: Boolean, bandMoved: Boolean): Boolean = windowDrew || !haveCopy || bandMoved

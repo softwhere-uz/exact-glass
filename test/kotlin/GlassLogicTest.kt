@@ -18,6 +18,21 @@ fun main() {
     // Live glass: what is copied, and how often (the copies are what an emulator's GPU choked on, until ANRs).
     check("a SurfaceView is copied at most 30 times a second while it changes", LivePlan.surfaceGap(16, 0) == 33L && LivePlan.surfaceGap(50, 2) == 50L)
     check("a still SurfaceView slows to 4 then 2 copies a second", LivePlan.surfaceGap(16, 3) == 250L && LivePlan.surfaceGap(16, 19) == 250L && LivePlan.surfaceGap(16, 20) == 500L)
+    check("glass over a still SurfaceView parks after ~4 s of unchanged copies, not before",
+        !LivePlan.parked(LivePlan.SURFACE_PARK - 1, LivePlan.SURFACE_PARK) && LivePlan.parked(LivePlan.SURFACE_PARK, LivePlan.SURFACE_PARK) &&
+            !LivePlan.parked(LivePlan.MAP_PARK - 1, LivePlan.MAP_PARK) && LivePlan.parked(40, LivePlan.MAP_PARK))
+    // Time to park, summed over the gaps the copies take: window glass (33 ms live) and map glass (66 ms, MapGlass).
+    val windowStill = (0 until LivePlan.SURFACE_PARK).sumOf { LivePlan.surfaceGap(33, it) }
+    val mapStill = (0 until LivePlan.MAP_PARK).sumOf { LivePlan.mapGap(66, it) }
+    check("parking takes 3-6 s of stillness, so a map that pauses mid-pan is still followed", windowStill in 3000L..6000L && mapStill in 3000L..6000L) { "window $windowStill ms, map $mapStill ms" }
+    check("an idle map costs no copies once parked: the 1 s and 500 ms clocks are never reached",
+        LivePlan.MAP_PARK <= 20 && LivePlan.SURFACE_PARK <= 20)
+    check("glass nothing woke for 5 s parks even over a map that never settles (a pulsing dot); a recent wake keeps it live",
+        LivePlan.parked(0, LivePlan.MAP_PARK, sinceWake = LivePlan.LIVE_PARK_MS) && !LivePlan.parked(0, LivePlan.MAP_PARK, sinceWake = 1200L) &&
+            LivePlan.LIVE_PARK_MS >= 3000L)
+    check("a finger going down or moving wakes parked glass; lifting, cancelling or hovering does not",
+        LivePlan.wakes(LivePlan.ACTION_DOWN) && LivePlan.wakes(LivePlan.ACTION_MOVE) && LivePlan.wakes(LivePlan.ACTION_POINTER_DOWN) &&
+            !LivePlan.wakes(LivePlan.ACTION_UP) && !LivePlan.wakes(LivePlan.ACTION_CANCEL) && !LivePlan.wakes(LivePlan.ACTION_HOVER_MOVE))
     check("the window is copied only after it drew, moved, or never was",
         !LivePlan.copyWindow(windowDrew = false, haveCopy = true, bandMoved = false) && LivePlan.copyWindow(true, true, false) &&
             LivePlan.copyWindow(false, false, false) && LivePlan.copyWindow(false, true, true))
