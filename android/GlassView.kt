@@ -78,9 +78,16 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     private var liquidPass: Liquid? = null
     private var liquidFailed = false
 
+    /** Where [moved] last saw the view placed. Kept apart from what onDraw drew: a view placed but not drawn (in a
+     * closed dialog) or drawing its fallback never sets [placedKnown], and comparing against that asked for a frame
+     * on every frame, so the window never went idle. */
+    private val seenAt = Matrix()
+    private var seenKnown = false
+
     /** Each window frame: where Exact placed the view last; a new place draws the backdrop at its new offset. */
     private val moved = ViewTreeObserver.OnPreDrawListener {
-        if ((blurred != null || props.card > 0f) && placement.read(placed) && (!placedKnown || placed != drawnAt)) {
+        if ((blurred != null || props.card > 0f) && placement.read(placed) && (!seenKnown || placed != seenAt)) {
+            seenAt.set(placed); seenKnown = true
             invalidate()
             // Frosted map glass that moved (a sheet dragged over the map): copy its new box soon, not on the still clock.
             if (props.surface && props.live > 0f && !released) { surfaceQuiet = 0; soon() }

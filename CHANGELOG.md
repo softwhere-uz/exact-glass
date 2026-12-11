@@ -16,6 +16,12 @@ All notable changes to this package are recorded here. The format follows
   and `cardFoot` + `card` dp above its foot while its sheet rests low, opening out to the whole view as the sheet's top
   nears the status bar (Card.open: from 42 % of the screen below the status bar up), the tint mixed toward `tintOpen`.
 
+### Fixed
+
+- Android: a glass placed but not drawn (in a closed dialog), or drawing its fallback, asked for a new frame on every
+  frame, so the window never went idle (seen as taps a test drive made right after it not landing). A frame is now
+  asked for only when the glass moves.
+
 ## [0.4.0] - unreleased
 
 - `MapSheet`: a modal sheet's glass over a native map. On Android it frosts the map's SurfaceView beneath the sheet
