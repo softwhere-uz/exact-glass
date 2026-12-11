@@ -4,6 +4,22 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - 2026-12-12
+
+### Fixed
+
+- Android: live glass over a native map kept copying it while it stood still: frosted map glass (`MapGlass`,
+  `MapSheet`) once a second and clear glass over it (`LiveGlass`) twice a second, each a `PixelCopy` on the
+  RenderThread (VoltAI's idle map: ~100 copies in 30 s, 7-10 ms of RenderThread a
+  second). Glass over a SurfaceView now parks once its copies have come back unchanged for ~4.5 s
+  (`LivePlan.SURFACE_PARK`, `LivePlan.MAP_PARK`) and takes no copies until something can have moved the map: a finger
+  going down or moving in the window (the window's callback is wrapped once and passes every call on), the glass
+  moving or new props (a window frame that drew takes one copy). Glass that nothing woke for 5 s (`LivePlan.LIVE_PARK_MS`) parks too,
+  even over a map that never quite settles (VoltAI's idle map kept its two MapGlass in the pan clock, a copy each
+  0.6 s, as its pixels never matched twice). A map left alone costs no copies however long it shows.
+  Measured on an Android 15 emulator over VoltAI's idle map (30 s Perfetto): 98 `copySurfaceInto` and 231 ms of
+  RenderThread before, none after; a three-swipe pan took 46 copies over 7 s, then none.
+
 ## [0.4.1] - 2026-12-11
 
 - `MapSheet` `inset` opens out like iOS 26's sheet: raised from its medium detent toward the large one, the

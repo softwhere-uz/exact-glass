@@ -187,7 +187,11 @@ Cost: each copy is a GPU read-back (`PixelCopy`) of a band of rows at half size,
 plus one of the SurfaceView beneath, served on the app's RenderThread ahead of its
 next frame. 0.3.1 takes them only when something they hold can have changed (see
 CHANGELOG): on an Android 15 emulator over VoltAI's map, none while the page
-stands still, where 0.3.0 took 18 a second.
+stands still, where 0.3.0 took 18 a second. 0.4.2 parks glass over a native map
+that was left alone (no touch, no move, no new props for 5 s, or ~4.5 s of
+unchanged copies): VoltAI's idle map went from 98 copies in 30 s (two MapGlass on
+the pan clock, 222 ms of RenderThread) to none; a pan takes copies again from its
+first touch until ~5 s after it settles.
 
 ## Why a copy, on Android
 

@@ -90,7 +90,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
             seenAt.set(placed); seenKnown = true
             invalidate()
             // Frosted map glass that moved (a sheet dragged over the map): copy its new box soon, not on the still clock.
-            if (props.surface && props.live > 0f && !released) { surfaceQuiet = 0; soon() }
+            if (props.surface && props.live > 0f && !released) { surfaceQuiet = 0; wake(); soon() }
         }
         true
     }
@@ -102,6 +102,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     private val drew = ViewTreeObserver.OnDrawListener {
         windowDrew = true
         // The window drew: something on the page may have changed; copy at the next tick (at most every `live` ms).
+        // Not a wake of a parked clock: the glass's own redraw after a copy draws the window too.
         if (props.live > 0f && !liveScheduled && !released) scheduleLive(props.live.toLong().coerceAtLeast(8L))
     }
     private val liveTick = Runnable { liveScheduled = false; liveStep() }
@@ -123,6 +124,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     fun set(next: GlassProps) {
         val before = props
         props = next
+        wake()
         if (next.live > 0f) {
             // Live glass copies on its own clock; a pause (live 0) keeps the last copy.
             if (isAttachedToWindow) scheduleLive(0)
@@ -169,6 +171,8 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         super.onAttachedToWindow()
         viewTreeObserver.addOnPreDrawListener(moved)
         viewTreeObserver.addOnDrawListener(drew)
+        activity(context)?.window?.let { Touches.watch(it, this) }
+        wake()
         if (props.live > 0f) scheduleLive(0)
         else if (raw == null || props.snapshotKey != capturedKey) capture()
     }
@@ -176,6 +180,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnPreDrawListener(moved)
         viewTreeObserver.removeOnDrawListener(drew)
+        Touches.unwatch(this)
         main.removeCallbacks(liveTick); liveScheduled = false
         super.onDetachedFromWindow()
     }
@@ -212,8 +217,9 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
             windowDrew = false
             copyLive(window, decor.width, decor.height, region, surface, copyWindow)
         }
-        // Wake again for the SurfaceView's clock only while one shows through; the window's frames wake us themselves.
-        if (surface != null && surfaceShows != false) scheduleLive(maxOf(1L, gap - (now - surfaceAt)).coerceAtMost(gap))
+        // Wake again for the SurfaceView's clock only while one shows through and has not stood still long enough to
+        // park; the window's frames, a touch and the glass moving wake us themselves.
+        if (surface != null && surfaceShows != false && !LivePlan.parked(surfaceQuiet, LivePlan.SURFACE_PARK, now - wokeAt)) scheduleLive(maxOf(1L, gap - (now - surfaceAt)).coerceAtMost(gap))
     }
     private var windowCopied = false
     private var surfaceShows: Boolean? = null
@@ -226,7 +232,7 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
         super.onWindowVisibilityChanged(visibility)
         // Hidden (the app went to the background, another activity covers it): no copies until it shows again.
         if (visibility != VISIBLE) { main.removeCallbacks(liveTick); liveScheduled = false }
-        else if (props.live > 0f && isAttachedToWindow) { windowDrew = true; scheduleLive(0) }
+        else if (props.live > 0f && isAttachedToWindow) { windowDrew = true; wake(); scheduleLive(0) }
     }
 
     /** The rows around the glass on screen (a lens or a bar moves along, never far up or down), or null before Exact
@@ -317,6 +323,20 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
     private var surfaceCopied = false
     private val composePaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
+    /** A finger went down or moved in the window ([Touches]): parked glass over a SurfaceView copies again, as the
+     * map beneath may be about to move (a pan, a pinch, Locate). Glass that is not parked is left to its clock. */
+    internal fun touched() {
+        val sinceWake = android.os.SystemClock.uptimeMillis() - wokeAt
+        wake()
+        if (released || props.live <= 0f || !isAttachedToWindow || windowVisibility != VISIBLE) return
+        if (!LivePlan.parked(surfaceQuiet, if (props.surface) LivePlan.MAP_PARK else LivePlan.SURFACE_PARK, sinceWake)) return
+        surfaceQuiet = 0; soon()
+    }
+
+    /** When something last could have moved the map or the glass (a touch, a move, new props, a window frame). */
+    private var wokeAt = 0L
+    private fun wake() { wokeAt = android.os.SystemClock.uptimeMillis() }
+
     /** The next live tick within a frame, whatever tick was planned. */
     private fun soon() {
         if (released) return
@@ -361,7 +381,10 @@ internal class GlassView(context: Context, private val log: (String) -> Unit) : 
                 capturing = false
                 if (!settle(sb)) return@request
                 if (result == PixelCopy.SUCCESS && isAttachedToWindow) frost(sb, part, f)
-                if (props.live > 0f && isAttachedToWindow) scheduleLive(if (panning) LivePlan.panGap(panSamples) else LivePlan.mapGap(period, surfaceQuiet))
+                // A map that stood still long enough parks the glass: no copies until a touch, a move or a frame wakes it.
+                val sinceWake = android.os.SystemClock.uptimeMillis() - wokeAt
+                if (props.live > 0f && isAttachedToWindow && !LivePlan.parked(if (panning) 0 else surfaceQuiet, LivePlan.MAP_PARK, sinceWake))
+                    scheduleLive(if (panning) LivePlan.panGap(panSamples) else LivePlan.mapGap(period, surfaceQuiet))
             }, main)
         }
         if (!asked) { capturing = false; scheduleLive(100L) }
@@ -643,4 +666,37 @@ internal class Placement(private val view: View) {
         val m = method ?: return false
         return try { m.invoke(host, view, out) as? Boolean ?: false } catch (_: Throwable) { false }
     }
+}
+
+/**
+ * The touches of the windows live glass is in, for waking parked glass ([GlassView.touched]): a native map moves under
+ * a finger without the window drawing, so a touch is the one sign the glass can hear before the map's frames change.
+ * The window's callback (the activity) is wrapped once per window, every call passed on unchanged; the glass only
+ * listens, it never takes a touch. Main thread only.
+ */
+internal object Touches {
+    private val glasses = java.util.WeakHashMap<GlassView, Unit>()
+    private val hooked = java.util.WeakHashMap<Window, Unit>()
+
+    fun watch(window: Window, glass: GlassView) {
+        glasses[glass] = Unit
+        if (hooked.containsKey(window)) return
+        val inner = window.callback ?: return
+        hooked[window] = Unit
+        window.callback = java.lang.reflect.Proxy.newProxyInstance(
+            Window.Callback::class.java.classLoader, arrayOf(Window.Callback::class.java)
+        ) { _, method, args ->
+            if (method.name == "dispatchTouchEvent" && glasses.isNotEmpty()) {
+                val event = args?.getOrNull(0) as? MotionEvent
+                if (event != null && LivePlan.wakes(event.actionMasked)) for (g in glasses.keys.toList()) g.touched()
+            }
+            try {
+                if (args == null) method.invoke(inner) else method.invoke(inner, *args)
+            } catch (e: java.lang.reflect.InvocationTargetException) {
+                throw e.targetException ?: e
+            }
+        } as Window.Callback
+    }
+
+    fun unwatch(glass: GlassView) { glasses.remove(glass) }
 }
