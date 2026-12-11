@@ -4,7 +4,7 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.4.1] - unreleased
+## [0.4.1] - 2026-12-11
 
 - `MapSheet` `inset` opens out like iOS 26's sheet: raised from its medium detent toward the large one, the
   floating card's side and foot margins follow the sheet's top to the screen's edges (no jump at the detent), and
@@ -22,7 +22,7 @@ All notable changes to this package are recorded here. The format follows
   frame, so the window never went idle (seen as taps a test drive made right after it not landing). A frame is now
   asked for only when the glass moves.
 
-## [0.4.0] - unreleased
+## [0.4.0] - 2026-12-11
 
 - `MapSheet`: a modal sheet's glass over a native map. On Android it frosts the map's SurfaceView beneath the sheet
   live, like MapGlass, though the sheet sits in its own window (`surface` glass now works in screen coordinates);
@@ -41,7 +41,7 @@ All notable changes to this package are recorded here. The format follows
   is sampled and frosted every 600 ms after the first second (LivePlan.panGap), so the glass never stays stale.
 - `MapGlass`: that glass as a component (a box of the tint off Android).
 
-## [0.3.1] - unreleased
+## [0.3.1] - 2026-12-11
 
 ### Fixed
 
