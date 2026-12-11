@@ -2,6 +2,7 @@
 import uz.softwhere.exactglass.Blur
 import uz.softwhere.exactglass.Colors
 import uz.softwhere.exactglass.GlassProps
+import uz.softwhere.exactglass.LivePlan
 import kotlin.math.abs
 import kotlin.system.exitProcess
 
@@ -13,6 +14,22 @@ private fun check(name: String, ok: Boolean, detail: () -> Any? = { "" }) {
 private fun hex(c: Int?) = c?.let { "#%08X".format(it) } ?: "null"
 
 fun main() {
+    // Live glass: what is copied, and how often (the copies are what an emulator's GPU choked on, until ANRs).
+    check("a SurfaceView is copied at most 30 times a second while it changes", LivePlan.surfaceGap(16, 0) == 33L && LivePlan.surfaceGap(50, 2) == 50L)
+    check("a still SurfaceView slows to 4 then 2 copies a second", LivePlan.surfaceGap(16, 3) == 250L && LivePlan.surfaceGap(16, 19) == 250L && LivePlan.surfaceGap(16, 20) == 500L)
+    check("the window is copied only after it drew, moved, or never was",
+        !LivePlan.copyWindow(windowDrew = false, haveCopy = true, bandMoved = false) && LivePlan.copyWindow(true, true, false) &&
+            LivePlan.copyWindow(false, false, false) && LivePlan.copyWindow(false, true, true))
+    check("a SurfaceView hidden under an opaque window is never copied", !LivePlan.copySurface(under = true, shows = false, due = true, haveCopy = false))
+    check("a showing SurfaceView is copied when due or never copied",
+        LivePlan.copySurface(true, true, due = true, haveCopy = true) && LivePlan.copySurface(true, null, due = false, haveCopy = false) &&
+            !LivePlan.copySurface(true, true, due = false, haveCopy = true) && !LivePlan.copySurface(false, true, true, false))
+    val opaque = { _: Int, _: Int -> 255 }
+    check("an opaque window over the part has no hole", !LivePlan.holes(0, 0, 540, 200, opaque))
+    check("a hole anywhere on the sample grid is found", LivePlan.holes(0, 0, 540, 200, { x, y -> if (x > 500 && y > 150) 0 else 255 }))
+    check("a translucent window shows what is beneath", LivePlan.holes(0, 0, 10, 10, { _, _ -> 128 }))
+    check("an empty part has no hole", !LivePlan.holes(10, 10, 10, 40, { _, _ -> 0 }))
+
     // Colours.
     check("#rgb", Colors.parse("#fa0") == 0xFFFFAA00.toInt()) { hex(Colors.parse("#fa0")) }
     check("#rgba", Colors.parse("#fa08") == 0x88FFAA00.toInt()) { hex(Colors.parse("#fa08")) }

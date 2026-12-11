@@ -4,7 +4,30 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.3.0] - unreleased
+## [0.3.1] - unreleased
+
+### Fixed
+
+- Android: the app could abort ("Error, cannot access an invalid/free'd
+  bitmap here!" on the RenderThread, in `CopyRequestAdapter::getDestinationBitmap`)
+  when a live `glass-view` went away while one of its copies was being taken
+  (VoltAI's tab-bar lens does at every lift of a drag). `PixelCopy` writes into
+  its bitmap later, on the RenderThread; the view recycled it at once. Bitmaps
+  a copy is writing into are now recycled only once the copy is done.
+- Android: live glass over a native map made the app lag and, on slow GPUs
+  (an emulator's), not respond. Every copy is a `PixelCopy` the RenderThread
+  serves between the app's frames, and the glass took two (the window band and
+  the map's SurfaceView) every 100 ms for as long as it was shown, and every
+  frame while anything moved, even where an opaque sheet hid the map: on an
+  emulator 18 copies a second with nothing on screen moving (about 55 ms of
+  RenderThread time a second) and frames waiting up to 129 ms behind one. Now
+  the window band is copied only after a window frame that drew; the
+  SurfaceView only where it shows through the window's copy, at most 30 times a
+  second while it changes, 4 then 2 a second once it is still; and nothing
+  while the window is hidden (the app in the background). The decisions are in
+  `android/Live.kt`, checked by `test/kotlin.sh`.
+
+## [0.3.0] - 2026-12-08
 
 ### Added
 

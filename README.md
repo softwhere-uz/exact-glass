@@ -169,8 +169,10 @@ floating bar, a pill, a held selection). On Android (`glass-view` with `clear=1`
 `tint`, the rim (`refraction` dp) bends what lies just outside the glass into its
 edge, compressed and mirrored, and a thin line of light (`highlight`) runs along
 it. The rim reads a copy of the rows around the glass, kept fresh while `live`
-(after any frame that changed the page; every few frames over a SurfaceView, a
-native map, which the copy reads too) and never read inside the glass, so the
+(after a window frame that drew; over a SurfaceView, a native map, which the copy
+reads too, only where the map shows through the window, at most 30 times a second
+while it moves and 2 to 4 times a second while it is still; never while the app is
+in the background) and never read inside the glass, so the
 glass's own content never shows in its rim. A copy that changed nothing is
 dropped. Pause `live` while the glass grows or moves past its box. Before
 Android 13 it is the tint alone; elsewhere a box of the tint with `rim`.
@@ -181,9 +183,11 @@ row position="relative" border-radius=31
   … the bar's content …
 ```
 
-Cost (Zenfone 10, Android 15): see CHANGELOG / the VoltAI PR that measured it.
-Each copy is a GPU read-back of a band of rows at half size, plus one of the
-SurfaceView beneath.
+Cost: each copy is a GPU read-back (`PixelCopy`) of a band of rows at half size,
+plus one of the SurfaceView beneath, served on the app's RenderThread ahead of its
+next frame. 0.3.1 takes them only when something they hold can have changed (see
+CHANGELOG): on an Android 15 emulator over VoltAI's map, none while the page
+stands still, where 0.3.0 took 18 a second.
 
 ## Why a copy, on Android
 
